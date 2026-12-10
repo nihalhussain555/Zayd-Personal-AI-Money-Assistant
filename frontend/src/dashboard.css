@@ -107,6 +107,13 @@
 .row-actions button:hover{background:#f1f5f0;color:#357650}
 .row-actions button:last-child:hover{background:#fff0ed;color:#c56655}
 .empty-state{min-height:158px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center}
+.chart-state{min-height:158px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;color:#87958a;font-size:10px}
+.chart-state>svg{color:#809288}
+.chart-state-error{color:#a65d50}
+.chart-state-error>svg{color:#c56655}
+.chart-state strong{color:#536057;font-size:11px}
+.chart-state-error strong{color:#a65d50}
+.chart-state span{max-width:280px;line-height:1.55}
 .empty-icon{width:39px;height:39px;display:grid;place-items:center;border-radius:12px;background:#f2f5f1;color:#809288}
 .empty-state strong{color:#536057;font-size:11px}
 .empty-state>span:last-child{max-width:280px;color:#9aa39c;font-size:10px;line-height:1.55}
