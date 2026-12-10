@@ -1,0 +1,18 @@
+{
+  "name": "Zayd — Personal Money Assistant",
+  "short_name": "Zayd",
+  "description": "A calmer way to understand and manage everyday money.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f4",
+  "theme_color": "#f6f7f4",
+  "icons": [
+    {
+      "src": "/zayd-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
