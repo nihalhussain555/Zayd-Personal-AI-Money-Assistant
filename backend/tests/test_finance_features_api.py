@@ -32,6 +32,18 @@ def headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def test_health_route_and_docs(client: TestClient) -> None:
+    root = client.get("/")
+    health = client.get("/api/health")
+    docs = client.get("/docs")
+
+    assert root.status_code == 200
+    assert root.json()["health"] == "/api/health"
+    assert health.status_code == 200, health.text
+    assert health.json()["status"] == "ok"
+    assert docs.status_code == 200
+
+
 def test_budget_uses_confirmed_expenses_and_is_user_scoped(client: TestClient) -> None:
     token, _ = register(client, "budget-owner@example.com")
     other_token, _ = register(client, "budget-other@example.com")

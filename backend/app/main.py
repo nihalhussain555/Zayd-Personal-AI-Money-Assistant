@@ -64,7 +64,7 @@ def create_app() -> FastAPI:
             "status": "success",
             "message": "Zayd Personal AI Money Assistant API is running",
             "docs": "/docs",
-            "health": "/health"
+            "health": "/api/health"
         }
 
     return app
