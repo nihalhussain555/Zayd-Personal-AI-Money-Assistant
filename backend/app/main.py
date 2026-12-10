@@ -58,6 +58,15 @@ def create_app() -> FastAPI:
     app.include_router(dashboard_router)
     app.include_router(transactions_router)
 
+    @app.get("/")
+    async def root():
+        return {
+            "status": "success",
+            "message": "Zayd Personal AI Money Assistant API is running",
+            "docs": "/docs",
+            "health": "/health"
+        }
+
     return app
 
 
