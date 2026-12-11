@@ -65,15 +65,13 @@ function amountMinor(value) {
 }
 
 function errorText(error, fallback = 'Something went wrong. Please try again.') {
-  if (error?.code === 'ZAYD_NO_API_URL') return 'The app is not connected to a server yet (VITE_API_BASE_URL is missing).'
-  if (error?.code === 'ECONNABORTED') return 'The server is taking too long to respond. It may be waking up — try again in a moment.'
-  if (error && !error.response) return 'Could not reach the Zayd server. Please try again in a few seconds.'
-  if (error.response.status === 429) return 'Too many attempts. Please wait a minute and try again.'
+  const where = `${error?.config?.baseURL || '(no base URL)'}${error?.config?.url || ''}`
+  if (error?.code === 'ZAYD_NO_API_URL') return 'VITE_API_BASE_URL is missing in this build.'
+  if (!error?.response) return `Could not reach the server at ${where} (${error?.code || error?.message}).`
   const detail = error.response.data?.detail
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) return detail.map(item => item.msg).filter(Boolean).join(', ') || fallback
-  if (error.response.status >= 500) return 'The server ran into a problem. Please try again shortly.'
-  return fallback
+  return `${fallback} [HTTP ${error.response.status} from ${where}]`
 }
 
 function transactionDateLabel(date, timezone) {
@@ -114,7 +112,7 @@ function AuthPage({ mode, onAuthenticated }) {
       onAuthenticated(user)
       navigate('/dashboard')
     } catch (requestError) {
-      setError(errorText(requestError, 'Could not connect. Check that the Zayd API is running.'))
+        setError(errorText(requestError, 'Sign-in failed.'))    
     } finally {
       setBusy(false)
     }
