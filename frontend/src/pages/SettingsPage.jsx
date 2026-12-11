@@ -6,7 +6,7 @@ import { PageIntro } from '../components/common/PageIntro.jsx'
 import { Panel } from '../components/common/Panel.jsx'
 import { THEME_STORAGE_KEY, TIMEZONE_OPTIONS, avatarKey, reminderKey } from '../constants/index.js'
 import { errorText } from '../utils/errors.js'
-import { money } from '../utils/format.js'
+import { amountInputValue, amountMinor, money } from '../utils/format.js'
 
 function PreferenceToggle({ title, description, checked, onChange }) {
   return <div className="preference-row">
@@ -16,9 +16,10 @@ function PreferenceToggle({ title, description, checked, onChange }) {
 }
 
 export default function SettingsPage() {
-  const { user, onUserUpdated, setToast } = useAppData()
+  const { user, onUserUpdated, reload, setToast } = useAppData()
   const [name, setName] = useState(user.name)
   const [timezone, setTimezone] = useState(user.timezone || 'Asia/Kolkata')
+  const [openingBalance, setOpeningBalance] = useState(() => amountInputValue(user.opening_balance_minor))
   const [dailyReminder, setDailyReminder] = useState(Boolean(user.notification_preferences?.daily_reminder))
   const [budgetWarning, setBudgetWarning] = useState(Boolean(user.notification_preferences?.budget_warning))
   const [weeklySummary, setWeeklySummary] = useState(Boolean(user.notification_preferences?.weekly_summary))
@@ -36,6 +37,12 @@ export default function SettingsPage() {
 
   const save = async event => {
     event.preventDefault()
+    const entered = openingBalance.trim()
+    if (entered === '' || !Number.isFinite(Number(entered))) {
+      setError('Enter the opening balance as a number, for example 4000 or 4000.50.')
+      return
+    }
+    const balanceChanged = amountMinor(entered) !== Number(user.opening_balance_minor || 0)
     setBusy(true)
     setError('')
     try {
@@ -43,11 +50,15 @@ export default function SettingsPage() {
         name,
         timezone,
         currency: 'INR',
+        ...(balanceChanged ? { opening_balance: entered } : {}),
         notification_preferences: { daily_reminder: dailyReminder, budget_warning: budgetWarning, weekly_summary: weeklySummary, monthly_summary: monthlySummary },
       })
       onUserUpdated(updated)
+      setOpeningBalance(amountInputValue(updated.opening_balance_minor))
       localStorage.setItem(reminderKey(user.id), reminderTime)
-      setToast('Settings saved to your account.')
+      // The calculated balance comes from the server, so refresh account data after it moves.
+      if (balanceChanged) await reload()
+      setToast(balanceChanged ? 'Settings and opening balance saved.' : 'Settings saved to your account.')
     } catch (requestError) {
       setError(errorText(requestError, 'Could not save settings.'))
     } finally {
@@ -110,6 +121,7 @@ export default function SettingsPage() {
               {TIMEZONE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
             <label>Default currency<input value="Indian Rupee (INR)" disabled/><span className="field-note">The current API supports INR as the account currency.</span></label>
+            <label>Opening balance<input type="number" step="0.01" inputMode="decimal" placeholder="0.00" value={openingBalance} onChange={event => setOpeningBalance(event.target.value)}/><span className="field-note">Combined with your confirmed transactions to calculate the balance shown on the dashboard.</span></label>
           </div>
         </Panel>
         <Panel title="Appearance" subtitle="Choose how Zayd looks on this device">

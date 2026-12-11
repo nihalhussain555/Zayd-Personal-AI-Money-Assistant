@@ -130,3 +130,30 @@ def test_analytics_and_dashboard_overview_use_actual_transactions(client: TestCl
     for selected_month in ("2026-01", "2026-06", "2026-12"):
         trend = client.get(f"/api/dashboard/overview?month={selected_month}", headers=auth)
         assert trend.status_code == 200, trend.text
+
+
+def test_opening_balance_edit_recalculates_the_account_balance(client: TestClient) -> None:
+    token, _ = register(client, "balance-editor@example.com")
+    auth = headers(token)
+    categories = client.get("/api/categories?type=expense", headers=auth).json()
+    today = date.today().isoformat()
+    created = client.post("/api/transactions", headers=auth, json={
+        "type": "expense", "amount": "250", "description": "Notebook",
+        "category_id": categories[0]["id"], "transaction_date": f"{today}T11:00:00",
+    })
+    assert created.status_code == 201, created.text
+
+    before = client.get(f"/api/dashboard/daily?day={today}", headers=auth)
+    assert before.json()["closing_balance_minor"] == 75_000
+
+    updated = client.put("/api/auth/me", headers=auth, json={"opening_balance": "1200.75"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["opening_balance_minor"] == 120_075
+
+    after = client.get(f"/api/dashboard/daily?day={today}", headers=auth)
+    assert after.json()["closing_balance_minor"] == 95_075
+
+    rejected = client.put("/api/auth/me", headers=auth, json={"opening_balance": "not-a-number"})
+    assert rejected.status_code == 400
+    assert client.get(f"/api/dashboard/daily?day={today}", headers=auth).json()["closing_balance_minor"] == 95_075
+
