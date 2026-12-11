@@ -34,7 +34,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    allowed_origins = [origin.strip() for origin in settings.FRONTEND_URL.split(",") if origin.strip()]
+    allowed_origins = [origin.strip().rstrip("/") for origin in settings.FRONTEND_URL.split(",") if origin.strip()]
     if "http://localhost:5173" not in allowed_origins and settings.ENVIRONMENT == "development":
         allowed_origins.append("http://localhost:5173")
 

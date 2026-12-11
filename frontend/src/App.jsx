@@ -14,7 +14,7 @@ import {
 } from 'recharts'
 import {
   analyticsApi, assistantApi, authApi, budgetApi, clearSession, dashboardApi,
-  financeApi, hasSession, savingsApi,
+  financeApi, hasSession, savingsApi, wakeApi,
 } from './services/api.js'
 import './dashboard.css'
 
@@ -65,9 +65,14 @@ function amountMinor(value) {
 }
 
 function errorText(error, fallback = 'Something went wrong. Please try again.') {
-  const detail = error?.response?.data?.detail
+  if (error?.code === 'ZAYD_NO_API_URL') return 'The app is not connected to a server yet (VITE_API_BASE_URL is missing).'
+  if (error?.code === 'ECONNABORTED') return 'The server is taking too long to respond. It may be waking up — try again in a moment.'
+  if (error && !error.response) return 'Could not reach the Zayd server. Please try again in a few seconds.'
+  if (error.response.status === 429) return 'Too many attempts. Please wait a minute and try again.'
+  const detail = error.response.data?.detail
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) return detail.map(item => item.msg).filter(Boolean).join(', ') || fallback
+  if (error.response.status >= 500) return 'The server ran into a problem. Please try again shortly.'
   return fallback
 }
 
@@ -96,6 +101,7 @@ function AuthPage({ mode, onAuthenticated }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
+  useEffect(() => { wakeApi() }, [])
 
   const submit = async event => {
     event.preventDefault()

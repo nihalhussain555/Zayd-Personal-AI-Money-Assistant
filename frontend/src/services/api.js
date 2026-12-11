@@ -1,10 +1,17 @@
 import axios from 'axios'
+import { API_BASE_URL, API_CONFIGURED } from '../config/env.js'
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000' })
+// Render free tier sleeps when idle; the first request can take ~30–60s.
+const api = axios.create({ baseURL: API_BASE_URL, timeout: 70000 })
 const ACCESS = 'zayd.access'
 const REFRESH = 'zayd.refresh'
 
 api.interceptors.request.use((config) => {
+  if (!API_CONFIGURED) {
+    const error = new Error('API URL not configured')
+    error.code = 'ZAYD_NO_API_URL'
+    throw error
+  }
   const token = sessionStorage.getItem(ACCESS)
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
@@ -17,7 +24,7 @@ api.interceptors.response.use((response) => response, async (error) => {
   original._retried = true
   const refresh = sessionStorage.getItem(REFRESH)
   if (!refresh) { clearSession(); throw error }
-  refreshing ||= axios.post(`${api.defaults.baseURL}/api/auth/refresh`, { refresh_token: refresh })
+  refreshing ||= axios.post(`${API_BASE_URL}/api/auth/refresh`, { refresh_token: refresh })
     .then(({ data }) => { saveSession(data); return data.access_token })
     .catch(() => { clearSession(); return null })
     .finally(() => { refreshing = null })
@@ -26,6 +33,12 @@ api.interceptors.response.use((response) => response, async (error) => {
   original.headers.Authorization = `Bearer ${token}`
   return api(original)
 })
+
+// Ping the server so a sleeping backend starts waking while the user types.
+export function wakeApi() {
+  if (!API_CONFIGURED) return
+  api.get('/api/health').catch(() => {})
+}
 
 export function saveSession(pair) {
   sessionStorage.setItem(ACCESS, pair.access_token)
