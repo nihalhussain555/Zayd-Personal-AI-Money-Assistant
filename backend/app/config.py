@@ -24,6 +24,15 @@ class Settings(BaseSettings):
     VAPID_CLAIM_EMAIL: str = "mailto:support@zayd.app"
     DEFAULT_CURRENCY: str = "INR"
     DEFAULT_TIMEZONE: str = "Asia/Kolkata"
+    LOG_LEVEL: str = "INFO"
+    REQUEST_TIMEOUT_SECONDS: float = 25.0
+    RATE_LIMIT_PER_MINUTE: int = 120
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 30
+    MONGO_SERVER_SELECTION_TIMEOUT_MS: int = 5000
+    MONGO_CONNECT_TIMEOUT_MS: int = 10000
+    MONGO_SOCKET_TIMEOUT_MS: int = 25000
+    MONGO_MAX_POOL_SIZE: int = 20
+    MONGO_MIN_POOL_SIZE: int = 2
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_ENV_FILE,

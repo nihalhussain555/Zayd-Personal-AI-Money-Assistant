@@ -28,25 +28,25 @@ def _owned_expense_category(db: Database, user_id: ObjectId, category_id: str | 
     return category_oid
 
 
-def _serialize(db: Database, user: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
+def _category_spend(db: Database, user: dict[str, Any], start, end) -> dict[Any, int]:
+    """Expense totals per category for one period window, in a single query."""
+    rows = db.transactions.aggregate([
+        {"$match": {
+            "user_id": user["_id"],
+            "type": "expense",
+            "status": "confirmed",
+            "transaction_date": {"$gte": start, "$lt": end},
+        }},
+        {"$group": {"_id": "$category_id", "spent_minor": {"$sum": "$amount_minor"}}},
+    ])
+    return {row["_id"]: int(row["spent_minor"]) for row in rows}
+
+
+def _build(user: dict[str, Any], doc: dict[str, Any], spent: int, category: dict[str, Any] | None) -> dict[str, Any]:
     timezone = user.get("timezone", "Asia/Kolkata")
     today = utc_now().astimezone(get_zoneinfo(timezone)).date()
     start, end = _period_bounds(doc["period"], today, timezone)
-    query: dict[str, Any] = {
-        "user_id": user["_id"],
-        "type": "expense",
-        "status": "confirmed",
-        "transaction_date": {"$gte": start, "$lt": end},
-    }
-    if doc.get("category_id"):
-        query["category_id"] = doc["category_id"]
-    row = next(db.transactions.aggregate([
-        {"$match": query},
-        {"$group": {"_id": None, "spent_minor": {"$sum": "$amount_minor"}}},
-    ]), None)
-    spent = int(row["spent_minor"]) if row else 0
     limit = int(doc["amount_minor"])
-    category = db.categories.find_one({"_id": doc.get("category_id"), "user_id": user["_id"]}) if doc.get("category_id") else None
     percent = round(spent * 100 / limit, 2) if limit else 0
     warning = "exceeded" if percent >= 100 else "critical" if percent >= 90 else "watch" if percent >= 75 else "healthy"
     return {
@@ -69,9 +69,38 @@ def _serialize(db: Database, user: dict[str, Any], doc: dict[str, Any]) -> dict[
     }
 
 
+def _serialize(db: Database, user: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
+    timezone = user.get("timezone", "Asia/Kolkata")
+    today = utc_now().astimezone(get_zoneinfo(timezone)).date()
+    start, end = _period_bounds(doc["period"], today, timezone)
+    spend = _category_spend(db, user, start, end)
+    category_id = doc.get("category_id")
+    spent = spend.get(category_id, 0) if category_id else sum(spend.values())
+    category = db.categories.find_one({"_id": category_id, "user_id": user["_id"]}) if category_id else None
+    return _build(user, doc, spent, category)
+
+
 def list_budgets(db: Database, user: dict[str, Any]) -> list[dict[str, Any]]:
-    docs = db.budgets.find({"user_id": user["_id"]}).sort([("period", 1), ("name", 1)])
-    return [_serialize(db, user, doc) for doc in docs]
+    """All budgets for the user with two spend aggregates instead of one per budget."""
+    docs = list(db.budgets.find({"user_id": user["_id"]}).sort([("period", 1), ("name", 1)]))
+    if not docs:
+        return []
+    timezone = user.get("timezone", "Asia/Kolkata")
+    today = utc_now().astimezone(get_zoneinfo(timezone)).date()
+    spend_by_period: dict[str, dict[Any, int]] = {}
+    for period in {doc["period"] for doc in docs}:
+        spend_by_period[period] = _category_spend(db, user, *_period_bounds(period, today, timezone))
+    categories = {
+        row["_id"]: row
+        for row in db.categories.find({"user_id": user["_id"]}, {"name": 1})
+    }
+    result = []
+    for doc in docs:
+        spend = spend_by_period.get(doc["period"], {})
+        category_id = doc.get("category_id")
+        spent = spend.get(category_id, 0) if category_id else sum(spend.values())
+        result.append(_build(user, doc, spent, categories.get(category_id) if category_id else None))
+    return result
 
 
 def get_budget(db: Database, user: dict[str, Any], budget_id: str) -> dict[str, Any]:

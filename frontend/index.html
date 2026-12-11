@@ -7,7 +7,58 @@
     <meta name="description" content="Zayd helps you understand and manage your everyday money." />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/zayd-icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Zayd — Your money, your decisions</title>
+    <style>
+      /* Inlined because this panel is the only thing that renders when the bundle fails. */
+      #boot-fallback{position:fixed;inset:0;z-index:99;display:grid;place-items:center;padding:28px;background:#f6f7f4;color:#202720;font-family:'DM Sans',ui-sans-serif,system-ui,sans-serif}
+      #boot-fallback[hidden]{display:none}
+      .boot-card{width:min(100%,430px);background:#fff;border:1px solid #e6ebe5;border-radius:16px;padding:32px;box-shadow:0 14px 40px rgba(29,56,32,.08)}
+      .boot-card .brand-mark{width:42px;height:42px;border-radius:13px;background:#dff0e5;color:#20704c;display:grid;place-items:center;font:800 21px Manrope,sans-serif}
+      .boot-card h1{font:700 22px/1.25 Manrope,sans-serif;letter-spacing:-.5px;margin:17px 0 8px}
+      .boot-card p{margin:0 0 20px;color:#7b817c;font-size:13px;line-height:1.65}
+      .boot-card button{width:100%;height:46px;border:0;border-radius:9px;background:#20704c;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+      .boot-card button:hover{background:#185b3c}
+      .boot-card small{display:block;margin-top:14px;text-align:center;color:#a0a6a0;font-size:11px}
+      @media (prefers-color-scheme:dark){#boot-fallback{background:#171c18;color:#e5ebe5}.boot-card{background:#202722;border-color:#343d36}.boot-card h1{color:#e0e7e0}}
+    </style>
   </head>
-  <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
+  <body>
+    <div id="root"></div>
+    <div id="boot-fallback" hidden>
+      <div class="boot-card">
+        <span class="brand-mark">Z</span>
+        <h1>Zayd could not start</h1>
+        <p id="boot-fallback-note">The app files did not load. This usually happens right after an update.</p>
+        <button onclick="window.__zaydReloadApp()">Reload Zayd</button>
+        <small>Nothing you saved is lost — your records live on your account.</small>
+      </div>
+    </div>
+    <script>
+      // Runs before the bundle: if the bundle never executes, the screen still explains itself.
+      (function () {
+        var shown = false
+        window.__zaydBooted = false
+        function show(note) {
+          if (shown || window.__zaydBooted) return
+          shown = true
+          var panel = document.getElementById('boot-fallback')
+          var text = document.getElementById('boot-fallback-note')
+          if (text && note) text.textContent = note
+          if (panel) panel.hidden = false
+        }
+        window.__zaydBootFail = show
+        window.__zaydReloadApp = function () {
+          try { sessionStorage.removeItem('zayd.recovery') } catch (error) {}
+          window.location.reload()
+        }
+        window.addEventListener('error', function (event) {
+          var tag = event.target && event.target.tagName
+          if (tag === 'SCRIPT' || tag === 'LINK') show('A required file could not be loaded.')
+        }, true)
+        window.setTimeout(function () { show('The app took too long to start. Please reload.') }, 10000)
+      })()
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

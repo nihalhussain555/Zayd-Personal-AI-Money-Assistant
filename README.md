@@ -4,11 +4,11 @@ Zayd is a mobile-first personal finance tracker. The FastAPI/MongoDB API include
 
 ## Project layout
 
-- `backend/app`: FastAPI application, auth/security, database and services.
-- `frontend/src`: React application in JavaScript/JSX, responsive pages, charts, and centralized API client.
-- `frontend/public/manifest.webmanifest`: PWA manifest foundation (service worker and offline behavior are not configured).
+- `backend/app`: FastAPI application split into `api/` (routers), `database/`, `schemas/`, `security/` (auth and middleware), `services/`, `utils/` (money, timezone, observability) plus `config.py`, with pytest coverage in `backend/tests`.
+- `frontend/src`: React application in JavaScript/JSX split into `pages/`, `layouts/`, `components/{common,layout,dashboard,transactions,analytics,budgets,savings,assistant,forms}`, `routes/`, `context/`, `hooks/`, `services/`, `utils/`, `constants/`, and `styles/`.
+- `frontend/public/sw.js` + `frontend/public/offline.html`: installable app shell, offline fallback page, and offline transaction outbox. Bump `SHELL_VERSION` in `sw.js` with each release so clients drop stale caches.
 - `render.yaml`: Render API service definition.
-- `vercel.json`: Vercel SPA build and route fallback.
+- `vercel.json`: Vercel SPA build and route fallback, plus no-shared-cache headers for `sw.js`.
 
 ## Local development
 
@@ -31,10 +31,11 @@ Frontend: `VITE_API_BASE_URL`. Never put backend secrets in frontend variables.
 - Transactions, categories, daily summaries, dashboard totals, analytics, budgets, savings goals, profile changes, notification preferences, and conversations use authenticated API services.
 - Budget progress and analytics are computed from confirmed account transactions. Savings contributions update goal progress but do not modify the calculated account balance.
 - AI chat uses server-side `GROQ_API_KEY`. Financial question summaries are computed from account data; transaction requests return a pending preview and create a transaction only after explicit confirmation. When the model key is unavailable, the API returns a clear error without saving a fake reply.
-- The manifest and app icon are in place. Service-worker registration, offline behavior, and push-notification delivery remain future work.
+- The app is installable: `public/sw.js` precaches the app shell and static assets, serves `offline.html` when a navigation cannot reach the network, and never caches `/api/` responses. An update prompt appears when a new shell version is waiting. Device push-notification delivery is still not implemented.
+- While offline, new transactions are stored in a local outbox and only marked as synced after the backend accepts them; each draft carries an `idempotency_key`, which the API enforces with a unique index so a replay cannot create a duplicate.
 
 ## Remaining work
 
-Add PWA service-worker/offline synchronization and device push-notification support before describing the app as installable or offline-ready. Configure `GROQ_API_KEY` on the backend to enable general-purpose AI replies and transaction extraction.
+Device push-notification support (including VAPID delivery) is still to be built. Configure `GROQ_API_KEY` on the backend to enable general-purpose AI replies and transaction extraction. When releasing a new shell, raise `SHELL_VERSION` in `frontend/public/sw.js` so installed clients discard old caches.
 
 MongoDB collections are user-owned: `users`, `transactions`, `categories`, `budgets`, `savings_goals`, `recurring_rules`, `chat_sessions`, `chat_messages`, `notifications`, and `audit_logs`. Money is represented as integer paise (`amount_minor`); timestamps are stored in UTC and displayed in the user's timezone.
