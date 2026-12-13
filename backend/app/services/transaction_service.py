@@ -9,7 +9,7 @@ from pymongo.database import Database
 from app.schemas.transactions import TransactionCreate, TransactionUpdate
 from app.services.audit_service import record_audit_log
 from app.utils.money import to_minor_units
-from app.utils.timezone import ensure_utc, local_day_bounds_utc, parse_user_datetime_to_utc, utc_now
+from app.utils.timezone import ensure_utc, format_in_timezone, local_day_bounds_utc, parse_user_datetime_to_utc, utc_now
 
 
 def _owned_category(db: Database, user_id: ObjectId, category_id: str, kind: str) -> ObjectId:
@@ -156,3 +156,52 @@ def daily_summary(db: Database, user: dict[str, Any], target: date) -> dict[str,
     return {"date": target.isoformat(), "income_minor": income, "expenses_minor": expenses,
             "net_minor": income - expenses, "closing_balance_minor": closing,
             "transaction_count": sum(value["count"] for value in totals.values())}
+
+
+PAYMENT_METHODS = ("Cash", "UPI", "Debit Card", "Credit Card", "Bank Transfer", "Other")
+
+
+def balance_by_payment_method(db: Database, user: dict[str, Any]) -> dict[str, Any]:
+    """Running balance for every payment method, up to the end of today.
+
+    Bounded the same way as daily_summary, so the total always matches the
+    closing balance the dashboard shows.
+    """
+    timezone = user.get("timezone", "Asia/Kolkata")
+    _, end_of_today = local_day_bounds_utc(format_in_timezone(utc_now(), timezone).date(), timezone)
+    rows = db.transactions.aggregate([
+        {"$match": {
+            "user_id": user["_id"],
+            "status": "confirmed",
+            "transaction_date": {"$lt": end_of_today},
+        }},
+        {"$group": {
+            "_id": {"payment_method": "$payment_method", "type": "$type"},
+            "total_minor": {"$sum": "$amount_minor"},
+            "count": {"$sum": 1},
+        }},
+    ])
+    methods: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        name = row["_id"].get("payment_method") or "Other"  # entries predating payment methods
+        entry = methods.setdefault(name, {
+            "payment_method": name, "income_minor": 0, "expenses_minor": 0, "transaction_count": 0,
+        })
+        entry["income_minor" if row["_id"].get("type") == "income" else "expenses_minor"] += int(row["total_minor"])
+        entry["transaction_count"] += int(row["count"])
+    ordered = sorted(methods.values(), key=lambda item: (
+        PAYMENT_METHODS.index(item["payment_method"])
+        if item["payment_method"] in PAYMENT_METHODS
+        else len(PAYMENT_METHODS),
+        item["payment_method"],
+    ))
+    for entry in ordered:
+        entry["net_minor"] = entry["income_minor"] - entry["expenses_minor"]
+    opening = int(user.get("opening_balance_minor", 0))
+    net_flow = sum(entry["net_minor"] for entry in ordered)
+    return {
+        "opening_balance_minor": opening,
+        "net_flow_minor": net_flow,
+        "total_minor": opening + net_flow,
+        "methods": ordered,
+    }

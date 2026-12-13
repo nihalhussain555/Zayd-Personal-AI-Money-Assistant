@@ -1,6 +1,8 @@
 from collections.abc import Iterator
 from datetime import date
 from types import SimpleNamespace
+from typing import Any
+import json
 
 import mongomock
 import pytest
@@ -134,3 +136,203 @@ def test_conversation_history_is_scoped_to_owner(client: TestClient) -> None:
     response = client.get(f"/api/ai/conversations/{conversation_id}/messages", headers=other_auth)
     assert response.status_code == 404
     assert client.delete(f"/api/ai/conversations/{conversation_id}", headers=other_auth).status_code == 404
+
+
+class FakeChat:
+    """Stands in for Groq's chat.completions surface with per-model outcomes."""
+
+    def __init__(self, outcomes: dict[str, object]) -> None:
+        self.outcomes = outcomes
+        self.called: list[str] = []
+
+    def create(self, **kwargs: Any) -> Any:
+        model = kwargs["model"]
+        self.called.append(model)
+        outcome = self.outcomes[model]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def _groq_error(kind: type[Exception], status_code: int, message: str = "") -> Exception:
+    import httpx
+
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    response = httpx.Response(status_code, request=request)
+    return kind(message or f"groq {status_code}", response=response, body=None)
+
+
+def _completion(content: str) -> SimpleNamespace:
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+
+def _stub_settings(monkeypatch: pytest.MonkeyPatch, model: str) -> None:
+    from app.services import assistant_service
+
+    monkeypatch.setattr(assistant_service, "get_settings", lambda: SimpleNamespace(
+        GROQ_API_KEY="gsk_test_key", GROQ_MODEL=model, GROQ_TIMEOUT_SECONDS=12.0,
+    ))
+
+
+def _ask(client: TestClient, auth: dict[str, str], message: str) -> tuple[str, int, str]:
+    conversation = client.post("/api/ai/conversations", headers=auth, json={})
+    conversation_id = conversation.json()["id"]
+    response = client.post(
+        f"/api/ai/conversations/{conversation_id}/messages", headers=auth, json={"message": message},
+    )
+    detail = "" if response.status_code == 200 else str(response.json().get("detail"))
+    return conversation_id, response.status_code, detail
+
+
+def test_retired_model_falls_back_and_answers_the_user(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import assistant_service
+
+    auth = register(client, "assistant-fallback@example.com")
+    _stub_settings(monkeypatch, "llama-3.3-70b-versatile")
+    fake = FakeChat({
+        "llama-3.3-70b-versatile": _groq_error(assistant_service.NotFoundError, 404),
+        assistant_service.GROQ_FALLBACK_MODELS[0]: _completion(json.dumps({
+            "intent": "chat", "reply": "Tell me what you spent and I will prepare a preview.",
+            "transaction": None,
+        })),
+    })
+    monkeypatch.setattr(assistant_service, "Groq", lambda **kwargs: SimpleNamespace(chat=SimpleNamespace(completions=fake)))
+
+    _, code, detail = _ask(client, auth, "What should I do about my budget?")
+    assert code == 200, detail
+    assert fake.called[:2] == ["llama-3.3-70b-versatile", assistant_service.GROQ_FALLBACK_MODELS[0]]
+
+
+def test_every_model_being_unavailable_names_the_configured_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import assistant_service
+
+    auth = register(client, "assistant-all-missing@example.com")
+    _stub_settings(monkeypatch, "removed-model")
+    outcomes = {name: _groq_error(assistant_service.NotFoundError, 404)
+                for name in assistant_service._model_candidates("removed-model")}
+    fake = FakeChat(outcomes)
+    monkeypatch.setattr(assistant_service, "Groq", lambda **kwargs: SimpleNamespace(chat=SimpleNamespace(completions=fake)))
+
+    conversation_id, code, detail = _ask(client, auth, "Hello there")
+    assert code == 503
+    assert "removed-model" in detail and "GROQ_MODEL" in detail
+    assert len(fake.called) == len(outcomes)
+    # A failed model call must not fake an assistant reply.
+    assert client.get(f"/api/ai/conversations/{conversation_id}/messages", headers=auth).json() == []
+
+
+def test_rejected_api_key_is_reported_as_a_server_configuration_problem(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import assistant_service
+
+    auth = register(client, "assistant-bad-key@example.com")
+    _stub_settings(monkeypatch, "some-model")
+    fake = FakeChat({"some-model": _groq_error(assistant_service.AuthenticationError, 401)})
+    monkeypatch.setattr(assistant_service, "Groq", lambda **kwargs: SimpleNamespace(chat=SimpleNamespace(completions=fake)))
+
+    _, code, detail = _ask(client, auth, "Hello there")
+    assert code == 503
+    assert "GROQ_API_KEY" in detail
+
+
+def test_rate_limit_asks_for_a_retry_rather_than_blaming_the_network(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import assistant_service
+
+    auth = register(client, "assistant-rate-limited@example.com")
+    _stub_settings(monkeypatch, "some-model")
+    fake = FakeChat({"some-model": _groq_error(assistant_service.RateLimitError, 429)})
+    monkeypatch.setattr(assistant_service, "Groq", lambda **kwargs: SimpleNamespace(chat=SimpleNamespace(completions=fake)))
+
+    _, code, detail = _ask(client, auth, "Hello there")
+    assert code == 429
+    assert "rate limit" in detail.lower()
+
+
+def test_json_rejection_from_groq_reaches_the_next_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import assistant_service
+
+    auth = register(client, "assistant-json-retry@example.com")
+    _stub_settings(monkeypatch, "first-model")
+    fake = FakeChat({
+        "first-model": _groq_error(
+            assistant_service.BadRequestError, 400,
+            "Failed to validate JSON. Please adjust your prompt.",
+        ),
+        assistant_service.GROQ_FALLBACK_MODELS[0]: _completion(json.dumps({
+            "intent": "chat", "reply": "Rent usually sits near 30% of take-home pay.", "transaction": None,
+        })),
+    })
+    monkeypatch.setattr(assistant_service, "Groq", lambda **kwargs: SimpleNamespace(chat=SimpleNamespace(completions=fake)))
+
+    _, code, detail = _ask(client, auth, "how much of my salary should go to rent?")
+    assert code == 200, detail
+    assert fake.called == ["first-model", assistant_service.GROQ_FALLBACK_MODELS[0]]
+
+
+def test_preview_tolerates_model_wording_but_still_asks_for_real_gaps(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import assistant_service
+
+    auth = register(client, "assistant-fuzzy@example.com")
+    conversation_id = client.post("/api/ai/conversations", headers=auth, json={}).json()["id"]
+    url = f"/api/ai/conversations/{conversation_id}/messages"
+    monkeypatch.setattr(assistant_service, "_ask_model", lambda *args: {
+        "intent": "transaction",
+        "reply": "Working on it.",
+        "transaction": {
+            "type": "expense",
+            "amount": "₹1,200",
+            "short_description": "Monthly recharge",
+            "category_name": "Groceries and snacks",
+            "date": date.today().isoformat(),
+            "payment_method": "Paytm",
+        },
+    })
+
+    near_miss = client.post(url, headers=auth, json={"message": "I spent ₹1,200 on groceries"}).json()
+    preview = near_miss["assistant_message"]["transaction_preview"]
+    assert preview["amount_minor"] == 120_000
+    assert preview["description"] == "Monthly recharge"
+    assert preview["category_name"] == "Groceries"
+    # An unknown payment method must not be stored as free text.
+    assert preview["payment_method"] == "Other"
+
+    monkeypatch.setattr(assistant_service, "_ask_model", lambda *args: {
+        "intent": "transaction",
+        "reply": "Logged.",
+        "transaction": {
+            "type": "income", "amount": "5000", "description": "Side project",
+            "category_name": "Consulting", "date": date.today().isoformat(), "payment_method": "UPI",
+        },
+    })
+    unmatched = client.post(url, headers=auth, json={"message": "earned 5000"})
+    assert unmatched.status_code == 200, unmatched.text
+    reply = unmatched.json()["assistant_message"]["content"]
+    assert "the category" in reply
+    assert "Salary" in reply
+    assert unmatched.json()["assistant_message"]["transaction_preview"] is None
+    assert client.get("/api/transactions", headers=auth).json()["total"] == 0
+
+    monkeypatch.setattr(assistant_service, "_ask_model", lambda *args: {
+        "intent": "transaction",
+        "reply": "Logged.",
+        "transaction": {
+            "type": "expense", "amount": "80", "description": "Bus pass",
+            "category_name": "Transportation", "date": "yesterday", "payment_method": "Cash",
+        },
+    })
+    bad_date = client.post(url, headers=auth, json={"message": "bus pass 80 cash yesterday"})
+    assert bad_date.status_code == 200
+    date_reply = bad_date.json()["assistant_message"]["content"]
+    assert "not a date I can use" in date_reply, date_reply
+    assert bad_date.json()["assistant_message"]["transaction_preview"] is None

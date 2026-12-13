@@ -10,6 +10,7 @@ import { MetricCard } from '../components/common/MetricCard.jsx'
 import { RetryAlert } from '../components/common/RetryAlert.jsx'
 import { SkeletonRows } from '../components/common/Skeleton.jsx'
 import { BudgetSnapshot, MonthPicker } from '../components/dashboard/BudgetSnapshot.jsx'
+import { BalanceBreakdown } from '../components/dashboard/BalanceBreakdown.jsx'
 import {
   CategorySplitChart, DailySpendingChart, IncomeVsExpenseChart, MonthlySpendingChart,
   WeeklySpendingChart, withChartColors,
@@ -71,6 +72,13 @@ export default function DashboardPage() {
       <MetricCard label="Remaining balance" value={money(balance, currency)} note="Calculated from confirmed entries" icon={Wallet} tone="blue" loading={loading}/>
       <MetricCard label="Savings this month" value={money(data?.net_minor, currency)} note="Income less expenses" icon={Activity} tone="gold" loading={pending}/>
     </div>
+    <Panel
+      title="Balance by payment method"
+      subtitle="Cash, UPI and card money kept apart"
+      className="balance-panel"
+    >
+      <BalanceBreakdown breakdown={data?.balance_breakdown} currency={currency} loading={pending}/>
+    </Panel>
     <div className="dashboard-grid dashboard-grid-main">
       <Panel title="Daily spending" subtitle={`Expense trend in ${monthTitle}`} className="chart-panel">
         <DailySpendingChart rows={dailyRows} currency={currency} loading={pending} error={overviewError} onRetry={overview.retry}/>

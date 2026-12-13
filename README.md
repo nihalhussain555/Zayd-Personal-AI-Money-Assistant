@@ -12,7 +12,7 @@ Zayd is a mobile-first personal finance tracker. The FastAPI/MongoDB API include
 
 ## Local development
 
-1. Copy `backend/.env.example` to `backend/.env`, then fill in your MongoDB URI, a unique `JWT_SECRET`, and `GROQ_API_KEY` if you want general AI replies and transaction extraction.
+1. Copy `.env.example` to `backend/.env`, then fill in your MongoDB URI, a unique `JWT_SECRET`, and `GROQ_API_KEY` if you want general AI replies and transaction extraction.
 2. In `backend`, create a virtual environment, install `requirements.txt`, then run `python run.py`.
 3. Copy `frontend/.env.example` to `frontend/.env` if you need to change the API URL.
 4. In `frontend`, run `npm install` and `npm run dev`.
@@ -21,16 +21,16 @@ The API docs are available at `/docs`; health is reported at `/api/health`.
 
 ## Environment variables
 
-Backend: `MONGODB_URI`, `DATABASE_NAME`, `JWT_SECRET`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `GROQ_API_KEY`, `GROQ_MODEL`, `FRONTEND_URL`, `ENVIRONMENT`, and optional VAPID settings.
+Backend: `MONGODB_URI`, `DATABASE_NAME`, `JWT_SECRET`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TIMEOUT_SECONDS`, `FRONTEND_URL`, `ENVIRONMENT`, and optional VAPID settings.
 
 Frontend: `VITE_API_BASE_URL`. Never put backend secrets in frontend variables.
 
 ## Frontend and API status
 
-- Implemented: login/registration, responsive desktop/mobile navigation, dashboard, daily activity, transaction CRUD and filters, category CRUD, analytics/report export, profile/settings, and an AI chat interface.
+- Implemented: login/registration, responsive desktop/mobile navigation, dashboard with a per-payment-method balance breakdown, daily activity, transaction CRUD and filters, category CRUD, analytics/report export, profile/settings, and an AI chat interface.
 - Transactions, categories, daily summaries, dashboard totals, analytics, budgets, savings goals, profile changes, notification preferences, and conversations use authenticated API services.
-- Budget progress and analytics are computed from confirmed account transactions. Savings contributions update goal progress but do not modify the calculated account balance.
-- AI chat uses server-side `GROQ_API_KEY`. Financial question summaries are computed from account data; transaction requests return a pending preview and create a transaction only after explicit confirmation. When the model key is unavailable, the API returns a clear error without saving a fake reply.
+- Budget progress and analytics are computed from confirmed account transactions. Savings contributions update goal progress but do not modify the calculated account balance. `GET /api/dashboard/overview` also returns `balance_breakdown`: the opening balance, the net flow grouped by payment method, and a total that always equals the closing balance.
+- AI chat uses server-side `GROQ_API_KEY`. Money questions answered from account data are computed in the backend, never by the model; transaction requests return a pending preview and create a transaction only after explicit confirmation. If `GROQ_MODEL` names a model Groq has retired, the backend retries the fallback models in `GROQ_FALLBACK_MODELS` and logs it; if none work, the error names the model or key that needs fixing instead of saving a fake reply.
 - The app is installable: `public/sw.js` precaches the app shell and static assets, serves `offline.html` when a navigation cannot reach the network, and never caches `/api/` responses. An update prompt appears when a new shell version is waiting. Device push-notification delivery is still not implemented.
 - While offline, new transactions are stored in a local outbox and only marked as synced after the backend accepts them; each draft carries an `idempotency_key`, which the API enforces with a unique index so a replay cannot create a duplicate.
 

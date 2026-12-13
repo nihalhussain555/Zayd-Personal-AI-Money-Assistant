@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 
 import mongomock
 import pytest
@@ -156,4 +156,62 @@ def test_opening_balance_edit_recalculates_the_account_balance(client: TestClien
     rejected = client.put("/api/auth/me", headers=auth, json={"opening_balance": "not-a-number"})
     assert rejected.status_code == 400
     assert client.get(f"/api/dashboard/daily?day={today}", headers=auth).json()["closing_balance_minor"] == 95_075
+
+
+def test_dashboard_breaks_the_balance_down_per_payment_method(client: TestClient) -> None:
+    token, _ = register(client, "method-balances@example.com")   # opening balance 1000
+    auth = headers(token)
+    categories = client.get("/api/categories", headers=auth).json()
+    food = next(item for item in categories if item["name"] == "Food")
+    salary = next(item for item in categories if item["name"] == "Salary")
+    today = date.today().isoformat()
+    entries = [
+        ("income", "3000", salary["id"], "Cash"),
+        ("expense", "1200", food["id"], "Cash"),
+        ("expense", "450.25", food["id"], "UPI"),
+        ("income", "900", salary["id"], "Bank Transfer"),
+    ]
+    for kind, amount, category_id, method in entries:
+        created = client.post("/api/transactions", headers=auth, json={
+            "type": kind, "amount": amount, "description": f"{method} {kind}",
+            "category_id": category_id, "transaction_date": f"{today}T09:30:00",
+            "payment_method": method,
+        })
+        assert created.status_code == 201, created.text
+    # A future-dated entry must not move today's balances.
+    future = client.post("/api/transactions", headers=auth, json={
+        "type": "expense", "amount": "777", "description": "Planned trip",
+        "category_id": food["id"], "transaction_date": f"{date.today() + timedelta(days=6)}T09:00:00",
+        "payment_method": "UPI",
+    })
+    assert future.status_code == 201, future.text
+    pending = client.post("/api/transactions", headers=auth, json={
+        "type": "expense", "amount": "50", "description": "Awaiting approval",
+        "category_id": food["id"], "transaction_date": f"{today}T09:00:00",
+        "payment_method": "Cash", "status": "pending",
+    })
+    assert pending.status_code == 201, pending.text
+
+    dashboard = client.get(f"/api/dashboard/overview?month={today[:7]}", headers=auth)
+    assert dashboard.status_code == 200, dashboard.text
+    breakdown = dashboard.json()["balance_breakdown"]
+    assert breakdown["opening_balance_minor"] == 100_000
+    assert breakdown["net_flow_minor"] == 224_975
+    assert [item["payment_method"] for item in breakdown["methods"]] == ["Cash", "UPI", "Bank Transfer"]
+    cash, upi, bank = breakdown["methods"]
+    assert (cash["income_minor"], cash["expenses_minor"], cash["net_minor"]) == (300_000, 120_000, 180_000)
+    assert cash["transaction_count"] == 2
+    assert (upi["income_minor"], upi["expenses_minor"], upi["net_minor"]) == (0, 45_025, -45_025)
+    assert (bank["income_minor"], bank["expenses_minor"], bank["net_minor"]) == (90_000, 0, 90_000)
+    assert breakdown["total_minor"] == 100_000 + 180_000 - 45_025 + 90_000
+    # The card total is the same money the dashboard reports as the balance.
+    assert breakdown["total_minor"] == dashboard.json()["closing_balance_minor"]
+    assert sum(item["net_minor"] for item in breakdown["methods"]) == breakdown["net_flow_minor"]
+
+    updated = client.put("/api/auth/me", headers=auth, json={"opening_balance": "500"})
+    assert updated.status_code == 200, updated.text
+    moved = client.get(f"/api/dashboard/overview?month={today[:7]}", headers=auth).json()["balance_breakdown"]
+    assert moved["opening_balance_minor"] == 50_000
+    assert moved["total_minor"] == 50_000 + 224_975
+    assert [item["payment_method"] for item in moved["methods"]] == ["Cash", "UPI", "Bank Transfer"]
 

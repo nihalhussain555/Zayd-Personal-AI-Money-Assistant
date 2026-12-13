@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pymongo.database import Database
 
 from app.services.budget_service import list_budgets
-from app.services.transaction_service import daily_summary, serialize_transaction
+from app.services.transaction_service import balance_by_payment_method, daily_summary, serialize_transaction
 from app.utils.money import calculate_savings_rate
 from app.utils.timezone import local_day_bounds_utc, format_in_timezone, utc_now
 
@@ -224,6 +224,7 @@ def dashboard_overview(db: Database, user: dict[str, Any], month: str | None) ->
         "net_minor": current["net_minor"],
         "savings_rate_percent": current["savings_rate_percent"],
         "closing_balance_minor": balance["closing_balance_minor"],
+        "balance_breakdown": balance_by_payment_method(db, user),
         "previous_month": {
             "income_minor": previous["income_minor"],
             "expenses_minor": previous["expenses_minor"],
