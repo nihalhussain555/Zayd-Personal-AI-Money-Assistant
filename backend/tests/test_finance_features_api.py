@@ -207,6 +207,10 @@ def test_dashboard_breaks_the_balance_down_per_payment_method(client: TestClient
     # The card total is the same money the dashboard reports as the balance.
     assert breakdown["total_minor"] == dashboard.json()["closing_balance_minor"]
     assert sum(item["net_minor"] for item in breakdown["methods"]) == breakdown["net_flow_minor"]
+    # Nothing was assigned yet, so the opening money sits in Cash and the pockets total the balance.
+    assert (cash["balance_minor"], upi["balance_minor"], bank["balance_minor"]) == (280_000, -45_025, 90_000)
+    assert sum(item["balance_minor"] for item in breakdown["methods"]) == breakdown["total_minor"]
+    assert breakdown["opening_unallocated_minor"] == 0
 
     updated = client.put("/api/auth/me", headers=auth, json={"opening_balance": "500"})
     assert updated.status_code == 200, updated.text
@@ -214,4 +218,67 @@ def test_dashboard_breaks_the_balance_down_per_payment_method(client: TestClient
     assert moved["opening_balance_minor"] == 50_000
     assert moved["total_minor"] == 50_000 + 224_975
     assert [item["payment_method"] for item in moved["methods"]] == ["Cash", "UPI", "Bank Transfer"]
+    assert next(item for item in moved["methods"] if item["payment_method"] == "Cash")["balance_minor"] == 230_000
+
+    split = client.put("/api/auth/me", headers=auth, json={
+        "opening_balance": "6000",
+        "opening_balance_allocation": [
+            {"payment_method": "Cash", "amount": "3500"},
+            {"payment_method": "UPI", "amount": "1500"},
+            {"payment_method": "Bank Transfer", "amount": "0"},
+        ],
+    })
+    assert split.status_code == 200, split.text
+    assert split.json()["opening_balance_allocation"] == [
+        {"payment_method": "Cash", "amount_minor": 350_000},
+        {"payment_method": "UPI", "amount_minor": 150_000},
+    ]
+    split_board = client.get(f"/api/dashboard/overview?month={today[:7]}", headers=auth).json()["balance_breakdown"]
+    assert [item["payment_method"] for item in split_board["methods"]] == ["Cash", "UPI", "Bank Transfer"]
+    assert [item["balance_minor"] for item in split_board["methods"]] == [530_000, 104_975, 90_000]
+    assert split_board["opening_unallocated_minor"] == 100_000
+    assert split_board["total_minor"] == 600_000 + 224_975
+    assert sum(item["balance_minor"] for item in split_board["methods"]) + split_board[
+        "opening_unallocated_minor"
+    ] == split_board["total_minor"]
+
+    # Editing only the total moves the difference into Cash instead of stranding it.
+    grew = client.put("/api/auth/me", headers=auth, json={"opening_balance": "7000"})
+    assert grew.status_code == 200, grew.text
+    assert grew.json()["opening_balance_allocation"] == [
+        {"payment_method": "Cash", "amount_minor": 550_000},
+        {"payment_method": "UPI", "amount_minor": 150_000},
+    ]
+    grew_board = client.get(f"/api/dashboard/overview?month={today[:7]}", headers=auth).json()["balance_breakdown"]
+    assert grew_board["opening_unallocated_minor"] == 0
+    assert sum(item["balance_minor"] for item in grew_board["methods"]) == grew_board["total_minor"]
+
+    over = client.put("/api/auth/me", headers=auth, json={
+        "opening_balance_allocation": [{"payment_method": "Cash", "amount": "9000"}],
+    })
+    assert over.status_code == 400
+    assert "adds up to more" in over.json()["detail"]
+
+
+def test_dashboard_keeps_an_unassigned_opening_balance_visible(client: TestClient) -> None:
+    token, _ = register(client, "partial-split@example.com")     # opening balance 1000
+    auth = headers(token)
+    assigned = client.put("/api/auth/me", headers=auth, json={
+        "opening_balance_allocation": [{"payment_method": "UPI", "amount": "400"}],
+    })
+    assert assigned.status_code == 200, assigned.text
+    # An account with no transactions still reports the pocket it holds opening money in.
+    board = client.get("/api/dashboard/overview", headers=auth).json()["balance_breakdown"]
+    assert [item["payment_method"] for item in board["methods"]] == ["UPI"]
+    assert board["methods"][0]["balance_minor"] == 40_000
+    assert board["methods"][0]["transaction_count"] == 0
+    assert board["opening_allocated_minor"] == 40_000
+    assert board["opening_unallocated_minor"] == 60_000
+    assert board["total_minor"] == 100_000
+
+    cleared = client.put("/api/auth/me", headers=auth, json={"opening_balance_allocation": []})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["opening_balance_allocation"] == [
+        {"payment_method": "Cash", "amount_minor": 100_000}
+    ]
 

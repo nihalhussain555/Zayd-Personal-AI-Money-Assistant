@@ -11,6 +11,8 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
     NotificationPreferences,
+    OpeningAllocation,
+    OpeningAllocationItem,
     RegisterRequest,
     ResetPasswordRequest,
     TokenPairResponse,
@@ -27,6 +29,7 @@ from app.security.auth import (
 )
 from app.services.audit_service import record_audit_log
 from app.services.category_service import seed_default_categories
+from app.services.transaction_service import opening_balance_allocation
 from app.utils.money import to_minor_units
 from app.utils.timezone import ensure_utc, utc_now
 
@@ -40,6 +43,9 @@ def serialize_user(user: dict[str, Any]) -> UserPublic:
         currency=user.get("currency", "INR"),
         timezone=user.get("timezone", "Asia/Kolkata"),
         opening_balance_minor=int(user.get("opening_balance_minor", 0)),
+        opening_balance_allocation=[
+            OpeningAllocation(**item) for item in opening_balance_allocation(user)
+        ],
         notification_preferences=NotificationPreferences(**prefs),
         created_at=ensure_utc(user["created_at"]).isoformat(),
     )
@@ -157,6 +163,33 @@ def logout_user(db: Database, user: dict[str, Any], refresh_token: str | None = 
     return {"message": "Logged out successfully."}
 
 
+def _stored_allocation(items: list[OpeningAllocationItem], opening_minor: int) -> dict[str, int]:
+    """Payment-method -> paise split of the opening balance.
+
+    A split may not hand out more money than the account starts with; assigning less is
+    allowed and the remainder is reported as unassigned.
+    """
+    allocation: dict[str, int] = {}
+    for item in items:
+        name = item.payment_method.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Every opening balance row needs a payment method.")
+        try:
+            amount = to_minor_units(item.amount)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid opening balance amount for {name}.") from exc
+        allocation[name] = allocation.get(name, 0) + amount
+    allocation = {name: amount for name, amount in allocation.items() if amount}
+    assigned = sum(allocation.values())
+    over_budget = assigned > opening_minor if opening_minor >= 0 else assigned < opening_minor
+    if over_budget:
+        raise HTTPException(
+            status_code=400,
+            detail="Your opening balance split adds up to more than the opening balance itself.",
+        )
+    return allocation
+
+
 def update_user_profile(db: Database, user: dict[str, Any], req: UpdateProfileRequest) -> UserPublic:
     updates: dict[str, Any] = {"updated_at": utc_now()}
     if req.name is not None:
@@ -170,6 +203,25 @@ def update_user_profile(db: Database, user: dict[str, Any], req: UpdateProfileRe
             updates["opening_balance_minor"] = to_minor_units(req.opening_balance)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="Invalid opening balance.") from exc
+    if req.opening_balance_allocation is not None:
+        effective_opening = int(updates.get(
+            "opening_balance_minor", user.get("opening_balance_minor") or 0,
+        ))
+        updates["opening_balance_allocation"] = _stored_allocation(
+            req.opening_balance_allocation, effective_opening,
+        )
+    elif "opening_balance_minor" in updates:
+        # Cash is the residual pocket, so editing the total never strands money in a method.
+        stored = {
+            str(name): int(amount)
+            for name, amount in (user.get("opening_balance_allocation") or {}).items()
+            if isinstance(amount, (int, float)) and int(amount)
+        }
+        if stored:
+            difference = int(updates["opening_balance_minor"]) - sum(stored.values())
+            if difference:
+                stored["Cash"] = stored.get("Cash", 0) + difference
+            updates["opening_balance_allocation"] = {name: amount for name, amount in stored.items() if amount}
     if req.notification_preferences is not None:
         updates["notification_preferences"] = req.notification_preferences.model_dump()
 

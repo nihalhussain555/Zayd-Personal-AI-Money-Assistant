@@ -159,13 +159,44 @@ def daily_summary(db: Database, user: dict[str, Any], target: date) -> dict[str,
 
 
 PAYMENT_METHODS = ("Cash", "UPI", "Debit Card", "Credit Card", "Bank Transfer", "Other")
+# Method names arrive from user data, so the canonical order lives in one lookup.
+_METHOD_ORDER = {name: index for index, name in enumerate(PAYMENT_METHODS)}
+
+
+def _method_sort_key(name: str) -> tuple[int, str]:
+    return (_METHOD_ORDER.get(name, len(PAYMENT_METHODS)), name)
+
+
+def opening_balance_allocation(user: dict[str, Any]) -> list[dict[str, Any]]:
+    """Where the opening balance was kept, as payment-method rows in paise.
+
+    Accounts predating the split, or with nothing assigned, keep the whole opening
+    balance in Cash so the per-method balances always total the account balance.
+    """
+    opening = int(user.get("opening_balance_minor") or 0)
+    stored = user.get("opening_balance_allocation")
+    allocation: dict[str, int] = {}
+    if isinstance(stored, dict):
+        for name, value in stored.items():
+            try:
+                amount = int(value)
+            except (TypeError, ValueError):
+                continue
+            if amount:
+                allocation[str(name)] = amount
+    if not allocation:
+        allocation = {"Cash": opening}
+    return [
+        {"payment_method": name, "amount_minor": allocation[name]}
+        for name in sorted(allocation, key=_method_sort_key)
+    ]
 
 
 def balance_by_payment_method(db: Database, user: dict[str, Any]) -> dict[str, Any]:
-    """Running balance for every payment method, up to the end of today.
+    """Money still held in each payment method: its opening share plus confirmed flow.
 
-    Bounded the same way as daily_summary, so the total always matches the
-    closing balance the dashboard shows.
+    Bounded exactly like daily_summary and carrying the whole opening balance, so the
+    method balances add up to the closing balance the dashboard shows.
     """
     timezone = user.get("timezone", "Asia/Kolkata")
     _, end_of_today = local_day_bounds_utc(format_in_timezone(utc_now(), timezone).date(), timezone)
@@ -181,27 +212,30 @@ def balance_by_payment_method(db: Database, user: dict[str, Any]) -> dict[str, A
             "count": {"$sum": 1},
         }},
     ])
-    methods: dict[str, dict[str, Any]] = {}
+    flows: dict[str, dict[str, int]] = {}
     for row in rows:
         name = row["_id"].get("payment_method") or "Other"  # entries predating payment methods
-        entry = methods.setdefault(name, {
-            "payment_method": name, "income_minor": 0, "expenses_minor": 0, "transaction_count": 0,
-        })
+        entry = flows.setdefault(name, {"income_minor": 0, "expenses_minor": 0, "transaction_count": 0})
         entry["income_minor" if row["_id"].get("type") == "income" else "expenses_minor"] += int(row["total_minor"])
         entry["transaction_count"] += int(row["count"])
-    ordered = sorted(methods.values(), key=lambda item: (
-        PAYMENT_METHODS.index(item["payment_method"])
-        if item["payment_method"] in PAYMENT_METHODS
-        else len(PAYMENT_METHODS),
-        item["payment_method"],
-    ))
-    for entry in ordered:
+    openings = {item["payment_method"]: item["amount_minor"] for item in opening_balance_allocation(user)}
+    methods = []
+    for name in sorted({*flows, *openings}, key=_method_sort_key):
+        entry = {"payment_method": name, "opening_minor": openings.get(name, 0), **flows.get(name, {
+            "income_minor": 0, "expenses_minor": 0, "transaction_count": 0,
+        })}
         entry["net_minor"] = entry["income_minor"] - entry["expenses_minor"]
-    opening = int(user.get("opening_balance_minor", 0))
-    net_flow = sum(entry["net_minor"] for entry in ordered)
+        entry["balance_minor"] = entry["opening_minor"] + entry["net_minor"]
+        if entry["balance_minor"] or entry["transaction_count"]:
+            methods.append(entry)
+    opening = int(user.get("opening_balance_minor") or 0)
+    net_flow = sum(entry["net_minor"] for entry in methods)
+    allocated = sum(entry["opening_minor"] for entry in methods)
     return {
         "opening_balance_minor": opening,
+        "opening_allocated_minor": allocated,
+        "opening_unallocated_minor": opening - allocated,
         "net_flow_minor": net_flow,
         "total_minor": opening + net_flow,
-        "methods": ordered,
+        "methods": methods,
     }

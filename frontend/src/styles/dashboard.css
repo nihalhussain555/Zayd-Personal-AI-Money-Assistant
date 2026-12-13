@@ -92,6 +92,8 @@
 .balance-method strong{color:#39463c;font:700 14px/1.25 Manrope,sans-serif;letter-spacing:-.3px;overflow-wrap:anywhere}
 .balance-method strong.negative{color:#c2604d}
 .balance-method-note{color:#a6afa7;font-size:8.5px;line-height:1.5}
+.balance-method-flow{color:#b3bbb4;font-size:8px;line-height:1.5}
+.balance-total .balance-unassigned{color:#9a7b46}
 .balance-empty{margin:0;color:#969f98;font-size:10px;line-height:1.6}
 @media(max-width:820px){
   .balance-breakdown{grid-template-columns:1fr}
@@ -329,6 +331,13 @@
 .reminder-time label{display:flex;align-items:center;gap:8px;color:#68756c;font-size:9px}
 .reminder-time input{height:29px;padding:0 6px;border:1px solid #e6eae5;border-radius:6px;color:#5b675e;font-size:9px}
 .reminder-time small{margin-left:auto;color:#a2aaa3;font-size:8px}
+.allocation-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:11px}
+.allocation-row{display:grid;gap:6px;color:#667269;font-size:9px;font-weight:600}
+.allocation-row input{width:100%;min-height:37px;padding:0 10px;border:1px solid #e5eae4;border-radius:7px;background:#fff;color:#4c584e;font:500 11px 'DM Sans',sans-serif;outline:0}
+.allocation-row input:focus{border-color:#91b79a;box-shadow:0 0 0 2px #eaf3eb}
+.allocation-summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 0;padding-top:13px;border-top:1px solid #edf0ec;color:#79877c;font-size:10px}
+.allocation-warning{color:#c2604d}
+.allocation-summary+.field-note{display:block;margin-top:9px;color:#a2aaa3;font-size:9px;line-height:1.55;font-weight:400}
 .security-row{display:flex;align-items:center;gap:10px}
 .security-row .metric-icon{margin:0}
 .security-row>div{display:grid;gap:4px;flex:1}
@@ -610,6 +619,12 @@
 :root[data-theme='dark'] .balance-method strong{color:#dde6dd}
 :root[data-theme='dark'] .balance-method strong.negative{color:#e6a094}
 :root[data-theme='dark'] .balance-method-note,:root[data-theme='dark'] .balance-empty{color:#8d998f}
+:root[data-theme='dark'] .balance-method-flow{color:#7c877e}
+:root[data-theme='dark'] .balance-total .balance-unassigned{color:#d3ab6d}
+:root[data-theme='dark'] .allocation-row{color:#a5b0a7}
+:root[data-theme='dark'] .allocation-row input{background:#202722;border-color:#343d36;color:#c8d4c9}
+:root[data-theme='dark'] .allocation-summary{color:#93a096;border-top-color:#333c35}
+:root[data-theme='dark'] .allocation-warning{color:#e6a094}
 :root[data-theme='dark'] .budget-empty>strong,
 :root[data-theme='dark'] .budget-totals>strong,
 :root[data-theme='dark'] .breakdown-row strong{color:#d6e0d7}

@@ -6,7 +6,7 @@
  *  - everything is same-origin.
  * Bump SHELL_VERSION when you ship: that re-precaches the shell and drops old caches.
  */
-const SHELL_VERSION = 'zayd-v1'
+const SHELL_VERSION = 'zayd-v2'
 const SHELL_CACHE = `${SHELL_VERSION}-shell`
 const STATIC_CACHE = `${SHELL_VERSION}-static`
 const APP_SHELL = [

@@ -49,11 +49,24 @@ class NotificationPreferences(BaseModel):
     monthly_summary: bool = True
 
 
+class OpeningAllocationItem(BaseModel):
+    """Rupee amount the account started with in one payment method."""
+
+    payment_method: str = Field(min_length=1, max_length=40)
+    amount: str | float | int = 0
+
+
+class OpeningAllocation(BaseModel):
+    payment_method: str
+    amount_minor: int
+
+
 class UpdateProfileRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=80)
     timezone: str | None = Field(default=None, max_length=64)
     currency: Literal["INR"] | None = None
     opening_balance: str | float | int | None = None
+    opening_balance_allocation: list[OpeningAllocationItem] | None = Field(default=None, max_length=12)
     notification_preferences: NotificationPreferences | None = None
 
     @field_validator("timezone")
@@ -74,6 +87,7 @@ class UserPublic(BaseModel):
     currency: str
     timezone: str
     opening_balance_minor: int
+    opening_balance_allocation: list[OpeningAllocation] = Field(default_factory=list)
     notification_preferences: NotificationPreferences
     created_at: str
 
