@@ -16,6 +16,8 @@ export const PAGE_META = {
 }
 
 export const PAYMENT_METHODS = ['Cash', 'UPI', 'Debit Card', 'Credit Card', 'Bank Transfer', 'Other']
+// The tracker is built around these two pockets, so transfers only move money between them.
+export const TRANSFER_METHODS = ['UPI', 'Cash']
 export const CHART_COLORS = ['#36785a', '#8eb8a0', '#d2a56d', '#88a6bf', '#b69bca', '#d68270']
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata'
 export const DEFAULT_CURRENCY = 'INR'

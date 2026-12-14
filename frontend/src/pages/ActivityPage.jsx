@@ -17,7 +17,7 @@ import { errorText } from '../utils/errors.js'
 import { longDateLabel, money, shiftDay, todayKey } from '../utils/format.js'
 
 export default function ActivityPage() {
-  const { categories, currency, timezone, refreshKey, setModal, deleteTransaction } = useAppData()
+  const { categories, currency, timezone, refreshKey, setModal, editTransaction, deleteTransaction } = useAppData()
   const [selectedDate, setSelectedDate] = useState(() => todayKey(timezone))
 
   const day = useAsync(async signal => {
@@ -81,7 +81,7 @@ export default function ActivityPage() {
           categories={categories}
           timezone={timezone}
           currency={currency}
-          onEdit={item => setModal({ type: 'transaction', kind: item.type, transaction: item })}
+          onEdit={editTransaction}
           onDelete={deleteTransaction}
           onDetails={item => setModal({ type: 'details', item })}
           emptyTitle="Nothing logged on this date"

@@ -99,6 +99,7 @@ export const financeApi = {
   async transactions(params = {}, config = {}) { const { data } = await api.get('/api/transactions', { ...config, params }); return data },
   async transaction(id, config = {}) { const { data } = await api.get(`/api/transactions/${id}`, config); return data },
   async daily(day, config = {}) { const { data } = await api.get('/api/dashboard/daily', { ...config, params: { day } }); return data },
+  async balances(config = {}) { const { data } = await api.get('/api/dashboard/balances', config); return data },
   async createTransaction(payload) { const { data } = await api.post('/api/transactions', payload); return data },
   async updateTransaction(id, payload) { const { data } = await api.put(`/api/transactions/${id}`, payload); return data },
   async deleteTransaction(id) { const { data } = await api.delete(`/api/transactions/${id}`); return data },

@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, ChevronRight } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight } from 'lucide-react'
 import { Modal } from '../common/Modal.jsx'
 
 export function AddChoiceModal({ onClose, onChoose }) {
@@ -13,6 +13,11 @@ export function AddChoiceModal({ onClose, onChoose }) {
       <button onClick={() => onChoose('income')}>
         <span className="choice-icon income"><ArrowDownLeft size={18}/></span>
         <span><strong>Add income</strong><small>Record money you received</small></span>
+        <ChevronRight size={17}/>
+      </button>
+      <button onClick={() => onChoose('transfer')}>
+        <span className="choice-icon transfer"><ArrowLeftRight size={18}/></span>
+        <span><strong>Transfer money</strong><small>Move it between UPI and cash</small></span>
         <ChevronRight size={17}/>
       </button>
     </div>

@@ -5,16 +5,22 @@ function escapeCell(value) {
 }
 
 export function transactionsCsv(items, categories, timezone) {
-  const header = ['Date', 'Description', 'Type', 'Category', 'Payment method', 'Amount', 'Status']
-  const rows = items.map(item => [
-    dateKey(item.transaction_date, timezone),
-    item.description,
-    item.type,
-    categories.find(category => category.id === item.category_id)?.name || 'Other',
-    item.payment_method,
-    (Number(item.amount_minor) / 100).toFixed(2),
-    item.status,
-  ])
+  const header = ['Date', 'Description', 'Type', 'Category', 'Payment method', 'Transferred to', 'Amount', 'Status']
+  const rows = items.map(item => {
+    // A transfer belongs to neither income nor spending, so it exports unsigned and category-less.
+    const isTransfer = item.type === 'transfer'
+    const amount = (Number(item.amount_minor) / 100).toFixed(2)
+    return [
+      dateKey(item.transaction_date, timezone),
+      item.description,
+      item.type,
+      isTransfer ? '—' : categories.find(category => category.id === item.category_id)?.name || 'Other',
+      item.payment_method,
+      isTransfer ? item.to_payment_method || '—' : '',
+      isTransfer || item.type === 'income' ? amount : `-${amount}`,
+      item.status,
+    ]
+  })
   return [header, ...rows].map(row => row.map(escapeCell).join(',')).join('\r\n')
 }
 

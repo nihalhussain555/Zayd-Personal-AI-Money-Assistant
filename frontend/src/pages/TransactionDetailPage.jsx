@@ -10,7 +10,7 @@ import { errorText } from '../utils/errors.js'
 export default function TransactionDetailPage() {
   const { transactionId } = useParams()
   const navigate = useNavigate()
-  const { categories, currency, timezone, setModal, deleteTransaction } = useAppData()
+  const { categories, currency, timezone, editTransaction, deleteTransaction } = useAppData()
   const request = useAsync(signal => financeApi.transaction(transactionId, { signal }), [transactionId])
 
   const close = () => navigate('/transactions')
@@ -29,7 +29,7 @@ export default function TransactionDetailPage() {
     timezone={timezone}
     currency={currency}
     onClose={close}
-    onEdit={transaction => { setModal({ type: 'transaction', kind: transaction.type, transaction }); navigate('/transactions') }}
+    onEdit={transaction => { editTransaction(transaction); navigate('/transactions') }}
     onDelete={async transaction => { await deleteTransaction(transaction); navigate('/transactions') }}
   />
 }

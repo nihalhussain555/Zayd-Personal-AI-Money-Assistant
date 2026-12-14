@@ -336,3 +336,96 @@ def test_preview_tolerates_model_wording_but_still_asks_for_real_gaps(
     date_reply = bad_date.json()["assistant_message"]["content"]
     assert "not a date I can use" in date_reply, date_reply
     assert bad_date.json()["assistant_message"]["transaction_preview"] is None
+
+
+def _give_pockets(client: TestClient, auth: dict[str, str], cash: str, upi: str) -> None:
+    """Hold the account's opening balance partly in cash and partly in UPI."""
+    response = client.put("/api/auth/me", headers=auth, json={
+        "opening_balance": "1500",
+        "opening_balance_allocation": [
+            {"payment_method": "Cash", "amount": cash},
+            {"payment_method": "UPI", "amount": upi},
+        ],
+    })
+    assert response.status_code == 200, response.text
+
+
+def _pockets(client: TestClient, auth: dict[str, str]) -> tuple[dict[str, int], int]:
+    board = client.get("/api/dashboard/balances", headers=auth).json()
+    return (
+        {item["payment_method"]: item["balance_minor"] for item in board["wallets"]},
+        board["total_minor"],
+    )
+
+
+def _transfer_preview(client: TestClient, monkeypatch: pytest.MonkeyPatch, auth: dict[str, str], message: str, amount: str) -> dict[str, Any]:
+    from app.services import assistant_service
+
+    conversation_id = client.post("/api/ai/conversations", headers=auth, json={}).json()["id"]
+    monkeypatch.setattr(assistant_service, "_ask_model", lambda *args: {
+        "intent": "transaction",
+        "reply": "I can prepare that for you.",
+        "transaction": {
+            "type": "transfer", "amount": amount, "description": "For the week",
+            "category_name": None, "date": date.today().isoformat(),
+            "payment_method": "UPI", "to_payment_method": "Cash",
+        },
+    })
+    response = client.post(
+        f"/api/ai/conversations/{conversation_id}/messages", headers=auth, json={"message": message},
+    )
+    assert response.status_code == 200, response.text
+    message_payload = response.json()["assistant_message"]
+    return {
+        "conversation_id": conversation_id,
+        "preview": message_payload["transaction_preview"],
+        "reply": message_payload["content"],
+    }
+
+
+def test_ai_transfer_asks_for_no_category_and_leaves_the_total_alone(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = register(client, "assistant-transfer@example.com")
+    _give_pockets(client, auth, cash="500", upi="1000")
+    # The sentence names a balance, so answering it with a balance report would be wrong.
+    asked = _transfer_preview(client, monkeypatch, auth, "move ₹400 from my UPI balance to cash", "400.00")
+    preview = asked["preview"]
+    assert preview is not None, asked["reply"]
+    assert preview["type"] == "transfer"
+    assert preview["category_id"] is None and preview["category_name"] is None
+    assert (preview["payment_method"], preview["to_payment_method"]) == ("UPI", "Cash")
+
+    confirmed = client.post(
+        f"/api/ai/conversations/{asked['conversation_id']}/confirm",
+        headers=auth,
+        json={"preview_id": preview["preview_id"]},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    # ₹400 changed pocket, so neither wallet keeps its own figure but the total never moved.
+    assert _pockets(client, auth) == ({"UPI": 60_000, "Cash": 90_000}, 150_000)
+    overview = client.get("/api/dashboard/overview", headers=auth).json()
+    assert overview["income_minor"] == 0 and overview["expenses_minor"] == 0
+
+
+def test_ai_transfer_cannot_empty_a_pocket_and_stays_open_to_fix(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    auth = register(client, "assistant-poor-transfer@example.com")
+    _give_pockets(client, auth, cash="500", upi="1000")
+    asked = _transfer_preview(client, monkeypatch, auth, "transfer ₹9000 from UPI to cash", "9000.00")
+    preview = asked["preview"]
+    assert preview is not None, asked["reply"]
+
+    refused = client.post(
+        f"/api/ai/conversations/{asked['conversation_id']}/confirm",
+        headers=auth,
+        json={"preview_id": preview["preview_id"]},
+    )
+    assert refused.status_code == 400, refused.text
+    assert "UPI holds" in refused.json()["detail"]
+    assert client.get("/api/transactions", headers=auth).json()["total"] == 0
+    assert _pockets(client, auth) == ({"UPI": 100_000, "Cash": 50_000}, 150_000)
+    # Reverting to pending lets the user correct the amount instead of losing the preview.
+    messages = client.get(f"/api/ai/conversations/{asked['conversation_id']}/messages", headers=auth).json()
+    assert messages[1]["transaction_preview"]["status"] == "pending"

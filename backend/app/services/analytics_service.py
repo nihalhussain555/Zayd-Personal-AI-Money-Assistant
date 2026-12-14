@@ -83,11 +83,16 @@ def _summarize(
             (month_key, month_values), (year_key, year_values),
         ):
             totals = group.setdefault(key, {"income_minor": 0, "expenses_minor": 0, "transaction_count": 0})
-            totals["income_minor" if kind == "income" else "expenses_minor"] += amount
+            # A transfer only changes which pocket holds the money, so it is neither
+            # income nor spending and must not reach a category total.
+            if kind == "income":
+                totals["income_minor"] += amount
+            elif kind == "expense":
+                totals["expenses_minor"] += amount
             totals["transaction_count"] += 1
         if kind == "income":
             income += amount
-        else:
+        elif kind == "expense":
             expense += amount
             category_id = doc.get("category_id")
             totals = category_values.setdefault(category_id, {"amount_minor": 0, "transaction_count": 0})

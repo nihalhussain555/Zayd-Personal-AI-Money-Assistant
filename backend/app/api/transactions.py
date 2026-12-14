@@ -22,7 +22,7 @@ def create(req: TransactionCreate, user: dict[str, Any] = Depends(get_current_us
 @router.get("/transactions")
 def list_all(
     page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
-    start: str | None = None, end: str | None = None, kind: Literal["expense", "income"] | None = None,
+    start: str | None = None, end: str | None = None, kind: Literal["expense", "income", "transfer"] | None = None,
     category_id: str | None = None, payment_method: str | None = None,
     status_filter: Literal["confirmed", "pending"] | None = Query(None, alias="status"),
     user: dict[str, Any] = Depends(get_current_user), db: Database = Depends(get_database),

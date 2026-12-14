@@ -11,6 +11,7 @@ export function AppDataProvider({ user, onUserUpdated, onLogout, children }) {
   const [categories, setCategories] = useState([])
   const [transactions, setTransactions] = useState([])
   const [dailySummary, setDailySummary] = useState(null)
+  const [balances, setBalances] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [truncated, setTruncated] = useState(false)
@@ -26,15 +27,18 @@ export function AppDataProvider({ user, onUserUpdated, onLogout, children }) {
     setLoadError('')
     setLoading(true)
     try {
-      const [categoryList, ledger, summary] = await Promise.all([
+      const [categoryList, ledger, summary, pockets] = await Promise.all([
         financeApi.categories(undefined, { signal: controller.signal }),
         fetchAllTransactions({}, { signal: controller.signal }),
         financeApi.daily(today, { signal: controller.signal }),
+        // A backend older than this endpoint must not blank out the rest of the app.
+        financeApi.balances({ signal: controller.signal }).catch(() => null),
       ])
       setCategories(asArray(categoryList))
       setTransactions(ledger.items)
       setTruncated(Boolean(ledger.truncated))
       setDailySummary(summary)
+      setBalances(pockets)
       setRefreshKey(current => current + 1)
     } catch (error) {
       if (error?.code === 'ERR_CANCELED') return
@@ -89,6 +93,20 @@ export function AppDataProvider({ user, onUserUpdated, onLogout, children }) {
     }
   }, [reload])
 
+  // Server-calculated, so a pocket can never drift from what the dashboard shows.
+  const availableIn = useCallback(method => {
+    const rows = asArray(balances?.methods).concat(asArray(balances?.wallets))
+    return Number(rows.find(item => item.payment_method === method)?.balance_minor) || 0
+  }, [balances])
+
+  // Transfers are transactions too, but they edit in their own form.
+  const editTransaction = useCallback(item => setModal(
+    item?.type === 'transfer'
+      ? { type: 'transfer', transaction: item }
+      : { type: 'transaction', kind: item.type, transaction: item },
+  ), [])
+  const openTransfer = useCallback(() => setModal({ type: 'transfer' }), [])
+
   const value = useMemo(() => ({
     user,
     timezone,
@@ -97,6 +115,8 @@ export function AppDataProvider({ user, onUserUpdated, onLogout, children }) {
     categories,
     transactions,
     dailySummary,
+    balances,
+    availableIn,
     loading,
     loadError,
     truncated,
@@ -109,13 +129,16 @@ export function AppDataProvider({ user, onUserUpdated, onLogout, children }) {
     setModal,
     saveTransaction,
     deleteTransaction,
+    editTransaction,
+    openTransfer,
     onUserUpdated,
     onLogout,
     categoryName: id => categories.find(item => item.id === id)?.name || 'Other',
     categoryById: id => categories.find(item => item.id === id),
   }), [
-    user, timezone, today, categories, transactions, dailySummary, loading, loadError, truncated,
-    refreshKey, reload, toast, showToast, modal, saveTransaction, deleteTransaction, onUserUpdated, onLogout,
+    user, timezone, today, categories, transactions, dailySummary, balances, availableIn, loading, loadError,
+    truncated, refreshKey, reload, toast, showToast, modal, saveTransaction, deleteTransaction, editTransaction,
+    openTransfer, onUserUpdated, onLogout,
   ])
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>

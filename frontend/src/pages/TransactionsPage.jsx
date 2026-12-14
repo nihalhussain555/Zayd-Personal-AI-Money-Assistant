@@ -16,7 +16,7 @@ import { errorText } from '../utils/errors.js'
 const PAGE_SIZE = 10
 
 export default function TransactionsPage() {
-  const { transactions, categories, currency, timezone, loading, refreshKey, truncated, setModal, deleteTransaction } = useAppData()
+  const { transactions, categories, currency, timezone, loading, refreshKey, truncated, setModal, editTransaction, deleteTransaction } = useAppData()
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState('')
   const [category, setCategory] = useState('')
@@ -73,6 +73,11 @@ export default function TransactionsPage() {
   const resetFilters = () => {
     setKind(''); setCategory(''); setPayment(''); setStart(''); setEnd('')
   }
+  // Transfers carry no category, so a leftover selection would filter them all out.
+  const changeKind = value => {
+    setKind(value)
+    if (value === 'transfer') setCategory('')
+  }
 
   return <div className="page-stack">
     <PageIntro
@@ -87,8 +92,9 @@ export default function TransactionsPage() {
           <Search size={16}/>
           <input placeholder="Search descriptions or categories" value={search} onChange={event => setSearch(event.target.value)}/>
         </label>
-        <select aria-label="Transaction type" value={kind} onChange={event => setKind(event.target.value)}>
+        <select aria-label="Transaction type" value={kind} onChange={event => changeKind(event.target.value)}>
           <option value="">All types</option><option value="expense">Expenses</option><option value="income">Income</option>
+          <option value="transfer">Transfers</option>
         </select>
         <select aria-label="Category" value={category} onChange={event => setCategory(event.target.value)}>
           <option value="">All categories</option>
@@ -119,7 +125,7 @@ export default function TransactionsPage() {
           categories={categories}
           timezone={timezone}
           currency={currency}
-          onEdit={item => setModal({ type: 'transaction', kind: item.type, transaction: item })}
+          onEdit={editTransaction}
           onDelete={deleteTransaction}
           onDetails={item => setModal({ type: 'details', item })}
           emptyTitle="No matching transactions"

@@ -48,6 +48,7 @@
 .month-picker button:hover,.date-nav>button:hover{background:#f0f4ef;color:#36785a}
 .month-picker span{min-width:105px;text-align:center;color:#566159;font-size:11px;font-weight:600}
 .metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.overview-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
 .metric-card{min-height:137px;padding:17px 17px 15px;border:1px solid #e9ede8;border-radius:11px;background:#fff;display:flex;flex-direction:column;align-items:flex-start}
 .metric-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;margin-bottom:14px}
 .metric-icon.green{background:#e8f2ea;color:#43835e}
@@ -81,11 +82,17 @@
 .dashboard-budget-totals strong{display:block;margin-top:5px;color:#4b574e;font-size:12px}
 .dashboard-budget>p{margin:0;color:#969f98;font-size:9px;line-height:1.5}
 .dashboard-budget .secondary-button{align-self:flex-start}
-.balance-breakdown{display:grid;grid-template-columns:minmax(180px,235px) minmax(0,1fr);gap:13px;align-items:stretch}
-.balance-total{display:flex;flex-direction:column;justify-content:center;padding:14px 16px;border:1px solid #dde9de;border-radius:10px;background:#f4f9f4}
-.balance-total>span{color:#6f8b76;font-size:8.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
-.balance-total strong{margin-top:6px;color:#2f5f42;font:700 clamp(17px,1.9vw,22px)/1.2 Manrope,sans-serif;letter-spacing:-.6px;overflow-wrap:anywhere}
-.balance-total p{margin:7px 0 0;color:#8b9a8f;font-size:9px;line-height:1.55}
+.balance-breakdown{display:grid;gap:11px}
+.pocket-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.pocket-card{min-width:0;display:flex;flex-direction:column;justify-content:center;padding:14px 15px;border:1px solid #dde9de;border-radius:10px;background:#f4f9f4}
+.pocket-card.total{border-color:#cfe3d3;background:#eef7ef}
+.pocket-label{display:flex;align-items:center;gap:6px;color:#6f8b76;font-size:8.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.pocket-card strong{margin-top:7px;color:#2f5f42;font:700 clamp(16px,1.8vw,21px)/1.2 Manrope,sans-serif;letter-spacing:-.6px;overflow-wrap:anywhere}
+.pocket-card p{margin:6px 0 0;color:#8b9a8f;font-size:9px;line-height:1.5}
+.pocket-card.overdue{border-color:#f0d9d1;background:#fdf5f2}
+.pocket-card.overdue strong{color:#c2604d}
+.pocket-card .pocket-overdue{color:#c2604d;font-weight:700}
+.balance-detail{display:grid;gap:9px}
 .balance-methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;align-content:center}
 .balance-method{min-width:0;display:grid;gap:3px;padding:12px 13px;border:1px solid #e8ece7;border-radius:10px;background:#fff}
 .balance-method-name{overflow:hidden;color:#8b958d;font-size:9px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
@@ -93,13 +100,14 @@
 .balance-method strong.negative{color:#c2604d}
 .balance-method-note{color:#a6afa7;font-size:8.5px;line-height:1.5}
 .balance-method-flow{color:#b3bbb4;font-size:8px;line-height:1.5}
-.balance-total .balance-unassigned{color:#9a7b46}
+.balance-unassigned{margin:0;padding:9px 11px;border-radius:8px;background:#fbf6ec;color:#9a7b46;font-size:9px;line-height:1.55}
 .balance-empty{margin:0;color:#969f98;font-size:10px;line-height:1.6}
 @media(max-width:820px){
-  .balance-breakdown{grid-template-columns:1fr}
+  .pocket-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:640px){
   .balance-methods{grid-template-columns:1fr}
+  .pocket-grid{grid-template-columns:1fr}
 }
 .category-chart-wrap{min-height:205px;display:flex;align-items:center;gap:4px}
 .chart-legend{flex:1;display:grid;gap:11px;min-width:0}
@@ -117,11 +125,14 @@
 .transaction-mark{width:36px;height:36px;flex:none;border-radius:10px;display:grid;place-items:center}
 .transaction-mark.expense{background:#fff1eb;color:#d17760}
 .transaction-mark.income{background:#eaf4ec;color:#4b8c63}
+.transaction-mark.transfer{background:#f3f0f9;color:#8a6bab}
 .transaction-main{display:grid;gap:4px;flex:1;min-width:0;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
 .transaction-main strong{overflow:hidden;color:#3b463e;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .transaction-main span{overflow:hidden;color:#a0a8a1;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
 .transaction-amount{color:#455148;font-size:11px;white-space:nowrap}
 .transaction-amount.income{color:#35805a}
+.transaction-amount.transfer{color:#7b6a9c}
+.transaction-amount small{display:block;color:#a49bb4;font-size:8px;font-weight:500;text-align:right}
 .row-actions{display:flex;align-items:center;gap:2px;flex:none}
 .row-actions button{width:29px;height:29px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#a1aaa2;cursor:pointer}
 .row-actions button:hover{background:#f1f5f0;color:#357650}
@@ -364,6 +375,7 @@
 .action-choice>button:hover{border-color:#c5d8c8;background:#f8faf7}
 .choice-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px}
 .choice-icon.expense{background:#fff1eb;color:#d17760}.choice-icon.income{background:#eaf4ec;color:#4b8c63}
+.choice-icon.transfer{background:#f3f0f9;color:#8a6bab}
 .action-choice>button>span:nth-child(2){flex:1;display:grid;gap:4px}
 .action-choice strong{color:#4a564d;font-size:10px}
 .action-choice small{color:#9ba49c;font-size:9px}
@@ -378,6 +390,7 @@
 .transaction-detail{text-align:center}
 .detail-amount{font:700 25px Manrope,sans-serif;letter-spacing:-.7px}
 .detail-amount.expense{color:#47534a}.detail-amount.income{color:#42845c}
+.detail-amount.transfer{color:#7b6a9c}
 .transaction-detail h3{margin:8px 0;color:#455148;font:700 14px Manrope,sans-serif}
 .status-pill{display:inline-flex;padding:4px 8px;border-radius:99px;background:#eef3ed;color:#66836c;font-size:8px;text-transform:capitalize}
 .status-pill.pending{background:#fbf4e8;color:#a7834b}
@@ -389,6 +402,10 @@
 .danger-button{min-height:38px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border:1px solid #f0d9d4;border-radius:8px;background:#fff8f6;color:#b66555;font-size:10px;font-weight:600;cursor:pointer}
 .danger-button:hover{background:#fff0ec}
 .inline-hint{padding:9px 10px;border-radius:7px;background:#f6f8f5;color:#8c978e;font-size:9px;line-height:1.5}
+.transfer-route{display:flex;align-items:center;gap:7px;margin:0;padding:9px 10px;border-radius:8px;background:#f6f4fa;color:#7b6f92;font-size:9px;line-height:1.5}
+.transfer-route svg{flex:none;color:#8a6bab}
+.overspend-hint{display:flex;align-items:flex-start;gap:7px;padding:9px 10px;border-radius:7px;background:#fdf5ea;color:#9a7233;font-size:9px;line-height:1.55}
+.overspend-hint svg{flex:none;margin-top:1px;color:#bd8c3f}
 .toast{position:fixed;z-index:80;right:24px;bottom:24px;max-width:min(420px,calc(100vw - 32px));min-height:43px;display:flex;align-items:center;gap:9px;padding:0 11px;border:1px solid #dfe8df;border-radius:9px;background:#fff;color:#516754;box-shadow:0 9px 30px #1d38201a;font-size:10px}
 .toast>svg{flex:none;color:#44855b}
 .toast.error{border-color:#f0d7d1;color:#a65d50}
@@ -610,17 +627,25 @@
 :root[data-theme='dark'] .goal-values strong{color:#dbe5dc}
 :root[data-theme='dark'] .insight-strip{background:#222e25;border-color:#3c4d3e}
 :root[data-theme='dark'] .insight-strip p{color:#c0d0c2}
-:root[data-theme='dark'] .balance-total{background:#243026;border-color:#3d5443}
-:root[data-theme='dark'] .balance-total>span{color:#8fb59a}
-:root[data-theme='dark'] .balance-total strong{color:#a4d0ae}
-:root[data-theme='dark'] .balance-total p{color:#93a096}
+:root[data-theme='dark'] .pocket-card{background:#243026;border-color:#3d5443}
+:root[data-theme='dark'] .pocket-card.total{background:#1f2f24;border-color:#46684c}
+:root[data-theme='dark'] .pocket-label{color:#8fb59a}
+:root[data-theme='dark'] .pocket-card strong{color:#a4d0ae}
+:root[data-theme='dark'] .pocket-card p{color:#93a096}
+:root[data-theme='dark'] .pocket-card.overdue{background:#33252255;border-color:#5b3b34}
+:root[data-theme='dark'] .pocket-card.overdue strong,:root[data-theme='dark'] .pocket-card .pocket-overdue{color:#e6a094}
 :root[data-theme='dark'] .balance-method{background:#202722;border-color:#343d36}
 :root[data-theme='dark'] .balance-method-name{color:#a5b0a7}
 :root[data-theme='dark'] .balance-method strong{color:#dde6dd}
 :root[data-theme='dark'] .balance-method strong.negative{color:#e6a094}
 :root[data-theme='dark'] .balance-method-note,:root[data-theme='dark'] .balance-empty{color:#8d998f}
 :root[data-theme='dark'] .balance-method-flow{color:#7c877e}
-:root[data-theme='dark'] .balance-total .balance-unassigned{color:#d3ab6d}
+:root[data-theme='dark'] .balance-unassigned{background:#332b1e;color:#d3ab6d}
+:root[data-theme='dark'] .transfer-route{background:#2b2733;color:#b6a8cd}
+:root[data-theme='dark'] .transfer-route svg{color:#b69bca}
+:root[data-theme='dark'] .overspend-hint{background:#332b1e;color:#d3ab6d}
+:root[data-theme='dark'] .overspend-hint svg{color:#d3ab6d}
+:root[data-theme='dark'] .transaction-amount small{color:#9a90aa}
 :root[data-theme='dark'] .allocation-row{color:#a5b0a7}
 :root[data-theme='dark'] .allocation-row input{background:#202722;border-color:#343d36;color:#c8d4c9}
 :root[data-theme='dark'] .allocation-summary{color:#93a096;border-top-color:#333c35}

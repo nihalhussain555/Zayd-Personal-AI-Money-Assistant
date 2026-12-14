@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Activity, ArrowRight, Shield, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { Activity, ArrowLeftRight, ArrowRight, CalendarDays, Shield, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { dashboardApi } from '../services/api.js'
 import { useAppData } from '../context/AppDataContext.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -25,7 +25,7 @@ import {
 const toRupees = value => (Number(value) || 0) / 100
 
 export default function DashboardPage() {
-  const { user, currency, categories, dailySummary, loading, refreshKey, timezone, setModal } = useAppData()
+  const { user, currency, categories, dailySummary, loading, refreshKey, timezone, setModal, openTransfer } = useAppData()
   const [month, setMonth] = useState(() => todayKey(timezone).slice(0, 7))
   const overview = useAsync(signal => dashboardApi.overview(month, { signal }), [month, refreshKey])
   const data = overview.data
@@ -66,16 +66,20 @@ export default function DashboardPage() {
         onAdd={() => setModal({ type: 'transaction', kind: 'expense' })}
       />}/>
     {overviewError && <RetryAlert message={overviewError} onRetry={overview.retry}/>}
-    <div className="metric-grid">
+    <div className="metric-grid overview-metrics">
       <MetricCard label="Income" value={money(data?.income_minor, currency)} note="This month" icon={TrendingUp} tone="green" loading={pending}/>
       <MetricCard label="Expenses" value={money(data?.expenses_minor, currency)} note="This month" icon={TrendingDown} tone="coral" loading={pending}/>
       <MetricCard label="Remaining balance" value={money(balance, currency)} note="Calculated from confirmed entries" icon={Wallet} tone="blue" loading={loading}/>
       <MetricCard label="Savings this month" value={money(data?.net_minor, currency)} note="Income less expenses" icon={Activity} tone="gold" loading={pending}/>
+      <MetricCard label="Spending today" value={money(dailySummary?.expenses_minor, currency)} note="Excludes transfers" icon={CalendarDays} tone="blue" loading={loading}/>
     </div>
     <Panel
       title="Balance by payment method"
       subtitle="Cash, UPI and card money kept apart"
       className="balance-panel"
+      action={<button className="secondary-button small-button" onClick={openTransfer}>
+        <ArrowLeftRight size={14}/> Transfer money
+      </button>}
     >
       <BalanceBreakdown breakdown={data?.balance_breakdown} currency={currency} loading={pending}/>
     </Panel>

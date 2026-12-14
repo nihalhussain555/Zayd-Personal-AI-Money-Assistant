@@ -9,6 +9,7 @@ import { Toast } from '../components/common/Toast.jsx'
 import { RetryAlert } from '../components/common/RetryAlert.jsx'
 import { AddChoiceModal } from '../components/forms/AddChoiceModal.jsx'
 import { TransactionModal } from '../components/forms/TransactionModal.jsx'
+import { TransferModal } from '../components/forms/TransferModal.jsx'
 import { TransactionDetailsModal } from '../components/transactions/TransactionDetailsModal.jsx'
 import { AppRoutes } from '../routes/AppRoutes.jsx'
 import { PAGE_META } from '../constants/index.js'
@@ -22,7 +23,7 @@ export function AppLayout() {
   const location = useLocation()
   const {
     user, timezone, currency, categories, modal, setModal, toast, setToast, dismissToast,
-    loadError, reload, saveTransaction, deleteTransaction, onLogout,
+    loadError, reload, balances, availableIn, saveTransaction, deleteTransaction, editTransaction, onLogout,
   } = useAppData()
   const navigate = useNavigate()
   const connection = useConnectionState(useCallback(count => {
@@ -36,7 +37,7 @@ export function AppLayout() {
 
   const openAdd = kind => {
     setAddSelector(false)
-    setModal({ type: 'transaction', kind })
+    setModal(kind === 'transfer' ? { type: 'transfer' } : { type: 'transaction', kind })
   }
   const signOut = async () => {
     try {
@@ -73,6 +74,17 @@ export function AppLayout() {
       transaction={modal.transaction}
       categories={categories}
       timezone={timezone}
+      currency={currency}
+      availableIn={availableIn}
+      onClose={() => setModal(null)}
+      onSave={saveTransaction}
+    />}
+    {modal?.type === 'transfer' && <TransferModal
+      key={modal.transaction?.id || 'new-transfer'}
+      transaction={modal.transaction}
+      timezone={timezone}
+      currency={currency}
+      balances={balances}
       onClose={() => setModal(null)}
       onSave={saveTransaction}
     />}
@@ -82,7 +94,7 @@ export function AppLayout() {
       timezone={timezone}
       currency={currency}
       onClose={() => setModal(null)}
-      onEdit={item => setModal({ type: 'transaction', kind: item.type, transaction: item })}
+      onEdit={editTransaction}
       onDelete={deleteTransaction}
     />}
   </div>

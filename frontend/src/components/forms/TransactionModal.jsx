@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, TriangleAlert } from 'lucide-react'
 import { Modal } from '../common/Modal.jsx'
 import { PAYMENT_METHODS } from '../../constants/index.js'
-import { amountInputValue, localDateTimeInput, toDate } from '../../utils/format.js'
+import { amountInputValue, amountMinor, localDateTimeInput, money, toDate } from '../../utils/format.js'
 import { errorText } from '../../utils/errors.js'
 
-export function TransactionModal({ kind, transaction, categories, timezone, onClose, onSave }) {
+export function TransactionModal({ kind, transaction, categories, timezone, currency, availableIn, onClose, onSave }) {
   const [activeKind, setActiveKind] = useState(kind)
   const [form, setForm] = useState(() => ({
     amount: transaction ? amountInputValue(transaction.amount_minor) : '',
@@ -21,6 +21,14 @@ export function TransactionModal({ kind, transaction, categories, timezone, onCl
   const [error, setError] = useState('')
   const options = categories.filter(category => category.type === activeKind)
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }))
+
+  // Spending more than a pocket holds is usually a forgotten income entry, not a reason to
+  // refuse a real purchase, so this warns and lets the dashboard show the pocket as overdue.
+  const requested = amountMinor(form.amount.trim() || '0')
+  const stored = transaction && transaction.type === activeKind
+    && transaction.payment_method === form.payment_method ? Number(transaction.amount_minor) || 0 : 0
+  const held = Number(availableIn?.(form.payment_method)) + stored
+  const short = activeKind === 'expense' && Number.isFinite(held) && requested > held
 
   const submit = async event => {
     event.preventDefault()
@@ -52,6 +60,11 @@ export function TransactionModal({ kind, transaction, categories, timezone, onCl
           {PAYMENT_METHODS.map(method => <option key={method}>{method}</option>)}
         </select></label>
       </div>
+      {short && <div className="overspend-hint" role="status">
+        <TriangleAlert size={15}/>
+        <span>{form.payment_method} holds {money(Math.max(held, 0), currency)}. Saving this leaves it
+          {' '}{money(requested - held, currency)} over — recorded anyway, and shown as overdue.</span>
+      </div>}
       <label>Date and time<input required type="datetime-local" value={form.transaction_date} onChange={event => update('transaction_date', event.target.value)}/></label>
       <label>Notes <span className="optional-label">Optional</span><textarea rows="2" maxLength={1000} placeholder="Add a note" value={form.notes} onChange={event => update('notes', event.target.value)}/></label>
       {error && <div className="error-message" role="alert">{error}</div>}
