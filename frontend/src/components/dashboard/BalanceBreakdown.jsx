@@ -7,6 +7,14 @@ const count = value => Number(value) || 0
 // The tracker is built around these two pockets, so each gets its own card and icon.
 const POCKET_ICONS = { UPI: Smartphone, Cash: Banknote }
 
+// Only one side of a transfer touches a given pocket, so naming the empty side is noise.
+const transferNote = (entry, currency) => {
+  const into = count(entry?.transfer_in_minor)
+  const out = count(entry?.transfer_out_minor)
+  if (into && out) return `${money(into, currency)} in · ${money(out, currency)} out transferred`
+  return `${money(into || out, currency)} transferred ${into ? 'in' : 'out'}`
+}
+
 function PocketCard({ method, entry, currency }) {
   const Icon = POCKET_ICONS[method] || Wallet
   const balance = count(entry?.balance_minor)
@@ -17,7 +25,7 @@ function PocketCard({ method, entry, currency }) {
     {balance < 0
       ? <p className="pocket-overdue">Over by {money(Math.abs(balance), currency)}</p>
       : <p>{transferred
-        ? `${money(count(entry?.transfer_in_minor), currency)} in · ${money(count(entry?.transfer_out_minor), currency)} out transferred`
+        ? transferNote(entry, currency)
         : `${count(entry?.transaction_count)} ${count(entry?.transaction_count) === 1 ? 'entry' : 'entries'}`}</p>}
   </article>
 }

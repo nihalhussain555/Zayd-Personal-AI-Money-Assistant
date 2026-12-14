@@ -6,12 +6,17 @@ import { ErrorBoundary } from './components/common/ErrorBoundary.jsx'
 import { UpdatePrompt } from './components/common/UpdatePrompt.jsx'
 import { clearSession } from './services/api.js'
 import { registerServiceWorker } from './services/updater.js'
+import { THEME_STORAGE_KEY } from './constants/index.js'
 import { isChunkLoadError, reportError } from './utils/errors.js'
 import { autoReload, resetRecovery } from './utils/recovery.js'
 import './styles/global.css'
 import './styles/dashboard.css'
 
 const root = ReactDOM.createRoot(document.getElementById('root'))
+
+// Settings is the only place that applies data-theme, so a refresh used to drop back to light
+// while still remembering dark as the chosen option.
+document.documentElement.dataset.theme = localStorage.getItem(THEME_STORAGE_KEY) || 'light'
 
 root.render(
   <React.StrictMode>

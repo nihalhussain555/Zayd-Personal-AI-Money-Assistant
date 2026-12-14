@@ -657,6 +657,16 @@
 :root[data-theme='dark'] .demo-notice strong{color:#dfc88f}
 :root[data-theme='dark'] .demo-notice p{color:#c0b38e}
 :root[data-theme='dark'] .auth-panel{background:#171c18}
+:root[data-theme='dark'] .auth-shell{background:#121713}
+:root[data-theme='dark'] .brand,
+:root[data-theme='dark'] .auth-copy h1{color:#e2eae2}
+:root[data-theme='dark'] .auth-copy p,
+:root[data-theme='dark'] .auth-switch,
+:root[data-theme='dark'] .privacy-note{color:#94a096}
+:root[data-theme='dark'] .auth-form label{color:#b6c2b8}
+:root[data-theme='dark'] .auth-form input,
+:root[data-theme='dark'] .input-wrap{background:#1a201b;border-color:#38433a;color:#dce4dc}
+:root[data-theme='dark'] .privacy-note{border-top-color:#2c352d}
 :root[data-theme='dark'] .skeleton-line,
 :root[data-theme='dark'] .skeleton-block,
 :root[data-theme='dark'] .skeleton-chart-bar,

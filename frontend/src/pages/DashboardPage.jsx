@@ -81,7 +81,9 @@ export default function DashboardPage() {
         <ArrowLeftRight size={14}/> Transfer money
       </button>}
     >
-      <BalanceBreakdown breakdown={data?.balance_breakdown} currency={currency} loading={pending}/>
+      {/* Without the overview there is nothing to add to the opening balance, so the cards wait
+          for it instead of reporting every pocket as zero. */}
+      <BalanceBreakdown breakdown={data?.balance_breakdown} currency={currency} loading={pending || !data}/>
     </Panel>
     <div className="dashboard-grid dashboard-grid-main">
       <Panel title="Daily spending" subtitle={`Expense trend in ${monthTitle}`} className="chart-panel">
