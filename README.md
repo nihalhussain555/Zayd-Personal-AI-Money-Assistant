@@ -23,7 +23,7 @@ The API docs are available at `/docs`; health is reported at `/api/health`.
 
 Backend: `MONGODB_URI`, `DATABASE_NAME`, `JWT_SECRET`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_TIMEOUT_SECONDS`, `FRONTEND_URL`, `ENVIRONMENT`, and optional VAPID settings.
 
-<!-- Frontend: `VITE_API_BASE_URL`. Never put backend secrets in frontend variables. -->
+Frontend: `VITE_API_BASE_URL`. Never put backend secrets in frontend variables.
 
 ## Frontend and API status
 
